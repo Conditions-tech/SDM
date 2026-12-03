@@ -60,6 +60,9 @@ class ConversionsTest {
         assertEquals("clip.mp3", done.savedName)
         assertEquals("mp3 data", File(saved, "clip.mp3").readText())
         assertTrue(work.listFiles()!!.isEmpty())
+        // onFinished runs just after the list changes, on the conversion's thread.
+        val deadline = System.currentTimeMillis() + 5_000
+        while (synchronized(finished) { finished.isEmpty() } && System.currentTimeMillis() < deadline) Thread.sleep(10)
         assertEquals(listOf(ConversionState.COMPLETED), synchronized(finished) { finished.map { it.state } })
     }
 

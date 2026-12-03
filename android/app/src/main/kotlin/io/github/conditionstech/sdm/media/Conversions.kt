@@ -99,18 +99,18 @@ class Conversions(
                 change(conversion.id) { it.copy(progress = progress.coerceIn(0f, 1f)) }
             }
             val saved = withContext(Dispatchers.IO) { publisher.publish(output, conversion.targetName, null) }
-            finish(conversion.id) { it.copy(state = ConversionState.COMPLETED, progress = 1f, savedName = saved.name) }
+            finish(conversion.id, output) { it.copy(state = ConversionState.COMPLETED, progress = 1f, savedName = saved.name) }
         } catch (e: CancellationException) {
             change(conversion.id) { it.copy(state = ConversionState.CANCELLED) }
             throw e
         } catch (e: ConversionException) {
-            finish(conversion.id) { it.copy(state = ConversionState.FAILED, error = e.message) }
+            finish(conversion.id, output) { it.copy(state = ConversionState.FAILED, error = e.message) }
         } catch (e: IOException) {
             log("Conversion ${conversion.id} failed", e)
-            finish(conversion.id) { it.copy(state = ConversionState.FAILED, error = "The converted file could not be saved to Download/SDM.") }
+            finish(conversion.id, output) { it.copy(state = ConversionState.FAILED, error = "The converted file could not be saved to Download/SDM.") }
         } catch (e: Exception) { // Android's media tools throw plain exceptions for files they can't read
             log("Conversion ${conversion.id} failed", e)
-            finish(conversion.id) {
+            finish(conversion.id, output) {
                 it.copy(state = ConversionState.FAILED, error = "Android could not read or convert this file (${e.javaClass.simpleName}).")
             }
         } finally {
@@ -118,7 +118,9 @@ class Conversions(
         }
     }
 
-    private fun finish(id: Long, edit: (Conversion) -> Conversion) {
+    /** The work file goes first, so nothing is left behind once the list shows the result. */
+    private fun finish(id: Long, output: File, edit: (Conversion) -> Conversion) {
+        output.delete()
         change(id, edit)?.let(onFinished)
     }
 
