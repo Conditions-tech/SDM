@@ -96,6 +96,12 @@ class DownloadsTest {
         withTimeout(10_000) { items.first { list -> list.any { it.id == id && predicate(it) } } }.first { it.id == id }
     }
 
+    /** onFinished runs just after the list changes, on the download's thread. */
+    private fun awaitFinished(count: Int) {
+        val deadline = System.currentTimeMillis() + 5_000
+        while (finished.size < count && System.currentTimeMillis() < deadline) Thread.sleep(10)
+    }
+
     @Test
     fun aDownloadIsSavedToTheDownloadsFolderAndTheWorkCopyRemoved() {
         val list = downloads()
@@ -106,6 +112,7 @@ class DownloadsTest {
         assertTrue(work.listFiles()!!.isEmpty())
         assertEquals(DownloadState.COMPLETED, store.rows[id]!!.state)
         assertFalse(done.unconfirmedSize)
+        awaitFinished(1)
         assertEquals(listOf(id), finished.map { it.id })
         assertEquals(1, activeCalls)
     }
@@ -155,6 +162,7 @@ class DownloadsTest {
         val id = list.add(url("/missing"))
         val failed = list.waitFor(id) { it.state == DownloadState.FAILED }
         assertTrue(failed.error!!, failed.error!!.contains("not found"))
+        awaitFinished(1)
         assertEquals(listOf(DownloadState.FAILED), finished.map { it.state })
     }
 

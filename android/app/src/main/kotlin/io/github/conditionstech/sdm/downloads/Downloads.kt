@@ -351,8 +351,12 @@ class Downloads(
     private fun change(id: Long, store: Boolean = false, edit: (DownloadItem) -> DownloadItem): DownloadItem? {
         var changed: DownloadItem? = null
         synchronized(lock) {
-            state.update { list -> list.map { if (it.id == id) edit(it).also { new -> changed = new } else it } }
-            if (store) changed?.let(this.store::update)
+            // The history is written before the list changes, so whoever sees the new state
+            // (the screen, a test) also finds it saved.
+            val new = state.value.firstOrNull { it.id == id }?.let(edit) ?: return null
+            if (store) this.store.update(new)
+            state.update { list -> list.map { if (it.id == id) new else it } }
+            changed = new
         }
         return changed
     }
