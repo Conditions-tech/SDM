@@ -116,7 +116,11 @@ def extract(url: str) -> str:
             }
         )
     return json.dumps(
-        {"title": info.get("title") or "video", "streams": streams, "captions": _english_captions(info)}
+        {
+            "title": info.get("title") or "video",
+            "streams": streams,
+            "captions": _english_captions(info),
+        }
     )
 
 
