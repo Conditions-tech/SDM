@@ -14,7 +14,7 @@ from pathlib import Path
 
 from sdm.core.filenames import numbered_name, sanitize_filename
 
-INSTALL_HINT = "Install it for free with: winget install yt-dlp.yt-dlp"
+INSTALL_HINT = "Set it up with one click: Tools > Set up video downloads"
 TERMS_NOTICE = (
     "SDM will use yt-dlp to download from video pages you choose. You are responsible for "
     "following each site's terms of use and copyright. SDM never signs in itself, uses your "
@@ -55,12 +55,21 @@ QUALITIES: dict[str, VideoQuality] = {
 }
 
 
+def _own_tool(name: str, environ) -> Path | None:
+    local = environ.get("LOCALAPPDATA")
+    path = Path(local) / "SDM" / "tools" / name if local else None
+    return path if path is not None and path.is_file() else None
+
+
 def find_ytdlp(configured: str = "", *, environ: dict[str, str] | None = None) -> Path | None:
     """yt-dlp.exe: the path set in Settings, else PATH, else where WinGet puts it."""
     if configured:
         path = Path(configured)
         return path if path.is_file() else None
     environ = os.environ if environ is None else environ
+    own = _own_tool("yt-dlp.exe", environ)  # set up by SDM (M17): kept up to date
+    if own:
+        return own
     found = shutil.which("yt-dlp", path=environ.get("PATH"))
     if found:
         return Path(found)
@@ -74,6 +83,16 @@ def find_ytdlp(configured: str = "", *, environ: dict[str, str] | None = None) -
     for candidate in sorted((winget / "Packages").glob("yt-dlp.yt-dlp*/yt-dlp.exe")):
         return candidate
     return None
+
+
+def find_deno(*, environ: dict[str, str] | None = None) -> Path | None:
+    """Deno, the JavaScript runtime yt-dlp needs for YouTube: SDM's own, else PATH."""
+    environ = os.environ if environ is None else environ
+    own = _own_tool("deno.exe", environ)
+    if own:
+        return own
+    found = shutil.which("deno", path=environ.get("PATH"))
+    return Path(found) if found else None
 
 
 def work_folder(folder: Path, download_id: int) -> Path:
@@ -105,6 +124,7 @@ def ytdlp_arguments(
     ffmpeg: Path | None = None,
     login_browser: str | None = None,
     proxy: str | None = None,
+    deno: Path | None = None,
 ) -> list[str]:
     """yt-dlp's arguments (without the program). --ignore-config first: a config file could
     otherwise add options such as --exec. The address comes last, after "--". Cookies only
@@ -128,6 +148,7 @@ def ytdlp_arguments(
         "-o", "%(title).100B [%(id)s].%(ext)s",
         *(["--ffmpeg-location", str(ffmpeg)] if ffmpeg else []),
         *(["--proxy", proxy] if proxy else []),  # the user's proxy (M16)
+        *(["--js-runtimes", f"deno:{deno}"] if deno else []),  # for YouTube (M17)
         *quality.arguments,
         "--",
         url,
@@ -221,8 +242,8 @@ LOGIN_ENCRYPTED_TEXT = (
 # Since late 2025 yt-dlp needs a JavaScript runtime (Deno) to read YouTube's pages; without one
 # YouTube downloads fail in every format, MP3 included.
 NEEDS_DENO_TEXT = (
-    "YouTube needs a helper program that yt-dlp uses: install it for free with "
-    "winget install DenoLand.Deno, then restart SDM and try again."
+    "YouTube needs Deno, a helper program for yt-dlp. Use Tools > Set up video downloads "
+    "(or Tools > Update video tools), then press Retry."
 )
 
 _EXPLAINED = (
@@ -243,9 +264,9 @@ _EXPLAINED = (
     ("Private video", "This video is private."),
     ("members-only", "This video is for paying members only."),
     ("ffmpeg is not installed",
-     "Merging video and audio needs ffmpeg. Install it with: winget install Gyan.FFmpeg"),
+     "Merging video and audio needs ffmpeg: use Tools > Set up video downloads, then Retry."),
     ("ffprobe and ffmpeg not found",
-     "Converting the audio needs ffmpeg. Install it with: winget install Gyan.FFmpeg"),
+     "Converting the audio needs ffmpeg: use Tools > Set up video downloads, then Retry."),
 )  # fmt: skip
 
 

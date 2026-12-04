@@ -6,7 +6,7 @@ only draws. When a row changes, the model emits dataChanged and the view repaint
 
 from dataclasses import dataclass, replace
 
-from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt
+from PySide6.QtCore import QAbstractTableModel, QModelIndex, QPersistentModelIndex, Qt, Signal
 from PySide6.QtGui import QColor
 
 from sdm.core.checksums import CHECKING, MISMATCH, MISSING, VERIFIED
@@ -65,6 +65,8 @@ def status_kind(record: DownloadRecord) -> str | None:
 
 
 class DownloadTableModel(QAbstractTableModel):
+    state_changed = Signal(int, object)  # id, the new DownloadState (for the row's glow)
+
     def __init__(self, parent=None) -> None:
         super().__init__(parent)
         self._rows: list[_Row] = []
@@ -99,6 +101,8 @@ class DownloadTableModel(QAbstractTableModel):
             return cell_text(row.record, index.column(), row.speed, row.time_left, row.connections)
         if role == Qt.ItemDataRole.ToolTipRole:
             return _tooltip(row.record, index.column())
+        if role == ID_ROLE:
+            return row.record.id
         if role == PROGRESS_ROLE and index.column() == PROGRESS:
             return progress_percent(row.record)
         if role == Qt.ItemDataRole.DecorationRole and index.column() == NAME:
@@ -131,6 +135,8 @@ class DownloadTableModel(QAbstractTableModel):
             self.endInsertRows()
             return
         row = self._rows[position]
+        if record.state != row.record.state:
+            self.state_changed.emit(record.id, record.state)
         row.record = record
         if record.state != DownloadState.DOWNLOADING:
             row.speed = row.time_left = None
@@ -221,6 +227,7 @@ CHECKSUM_TIPS = {
 
 
 PROGRESS_ROLE = Qt.ItemDataRole.UserRole + 1  # 0-100 for the progress bar, None if unknown
+ID_ROLE = Qt.ItemDataRole.UserRole + 2  # the download's id (for the list's animations)
 
 
 def progress_percent(record: DownloadRecord) -> int | None:

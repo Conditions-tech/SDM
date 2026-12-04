@@ -33,11 +33,29 @@ from PySide6.QtWidgets import (
 from sdm.core.downloads import DownloadRecord, DownloadState
 from sdm.core.units import format_duration, format_size, format_speed
 from sdm.core.urls import redact_url
-from sdm.ui.download_model import CHECKSUM_LABELS, PROGRESS_ROLE, STATE_LABELS
+from sdm.ui.download_model import CHECKSUM_LABELS, ID_ROLE, PROGRESS_ROLE, STATE_LABELS
 
 
-class ProgressDelegate(QStyledItemDelegate):
-    """Draws the Progress column as a bar; unknown sizes keep the plain text."""
+class GlowDelegate(QStyledItemDelegate):
+    """Draws a row's short glow (motion.RowMotion) under its usual content."""
+
+    def __init__(self, parent=None, motion=None) -> None:
+        super().__init__(parent)
+        self.motion = motion
+
+    def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
+        self.paint_glow(painter, option, index)
+        super().paint(painter, option, index)
+
+    def paint_glow(self, painter: QPainter, option, index: QModelIndex) -> None:
+        colour = self.motion.glow_colour(index.data(ID_ROLE)) if self.motion else None
+        if colour is not None:
+            painter.fillRect(option.rect, colour)
+
+
+class ProgressDelegate(GlowDelegate):
+    """Draws the Progress column as a bar that glides to its value; unknown sizes keep the
+    plain text."""
 
     def paint(self, painter: QPainter, option: QStyleOptionViewItem, index: QModelIndex) -> None:
         percent = index.data(PROGRESS_ROLE)
@@ -46,9 +64,11 @@ class ProgressDelegate(QStyledItemDelegate):
             return
         if option.state & QStyle.StateFlag.State_Selected:
             painter.fillRect(option.rect, option.palette.highlight())
+        self.paint_glow(painter, option, index)
+        shown = self.motion.progress(index.data(ID_ROLE), percent) if self.motion else percent
         bar = QStyleOptionProgressBar()
         bar.rect = QRect(option.rect.adjusted(6, 6, -6, -6))
-        bar.minimum, bar.maximum, bar.progress = 0, 100, int(percent)
+        bar.minimum, bar.maximum, bar.progress = 0, 1000, round(shown * 10)
         bar.text = f"{int(percent)}%"
         bar.textVisible = True
         bar.textAlignment = Qt.AlignmentFlag.AlignCenter

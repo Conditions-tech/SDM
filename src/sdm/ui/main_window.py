@@ -36,12 +36,14 @@ from sdm.ui.convert_dialog import ConvertDialog
 from sdm.ui.download_model import COLUMNS, NAME, PROGRESS, STATUS
 from sdm.ui.glyphs import ICON_SIZE, glyph
 from sdm.ui.icons import app_icon
+from sdm.ui.motion import RowMotion, animations_wanted, fade_in
 from sdm.ui.scheduler_dialog import SchedulerDialog
 from sdm.ui.settings_dialog import SettingsDialog, ask_video_terms
 from sdm.ui.setup_wizard import SetupWizard
 from sdm.ui.sidebar import DownloadFilter, Sidebar
 from sdm.ui.theme import apply_theme, colors_for
-from sdm.ui.widgets import DetailsPanel, DownloadTable, ProgressDelegate
+from sdm.ui.tool_setup_dialog import ToolSetupDialog
+from sdm.ui.widgets import DetailsPanel, DownloadTable, GlowDelegate, ProgressDelegate
 
 # Kept for existing imports: the columns of the download list, left to right.
 DOWNLOAD_COLUMNS = COLUMNS
@@ -115,7 +117,14 @@ class MainWindow(QMainWindow):
         header.setSectionResizeMode(STATUS, QHeaderView.ResizeMode.Interactive)
         self.download_table.setColumnWidth(STATUS, 240)
         self.download_table.setColumnWidth(PROGRESS, 150)  # room for the bar and its %
-        self.download_table.setItemDelegateForColumn(PROGRESS, ProgressDelegate(self))
+        # The owner's request (2026-12-04): gliding progress bars and a glow on new, finished
+        # and failed rows, as in the Android app (motion.py).
+        self.motion = RowMotion(self, enabled=animations_wanted(controller.preferences))
+        self.motion.changed.connect(self.download_table.viewport().update)
+        self.download_table.setItemDelegate(GlowDelegate(self, self.motion))
+        self.download_table.setItemDelegateForColumn(PROGRESS, ProgressDelegate(self, self.motion))
+        controller.model.rowsInserted.connect(self._glow_new_rows)
+        controller.model.state_changed.connect(self._glow_state)
         self.download_table.verticalHeader().setDefaultSectionSize(34)
         self.download_table.setIconSize(QSize(20, 20))  # the file-type icons (M13)
         self.download_table.setShowGrid(False)
@@ -215,6 +224,10 @@ class MainWindow(QMainWindow):
             downloads_menu.addAction(action)
         tools_menu = self.menuBar().addMenu("&Tools")
         tools_menu.addAction(self.convert_action)
+        self.video_tools_action = tools_menu.addAction("Set up video &downloads…")
+        self.video_tools_action.triggered.connect(lambda: self.setup_video_tools())
+        self.update_tools_action = tools_menu.addAction("&Update video tools…")
+        self.update_tools_action.triggered.connect(lambda: self.setup_video_tools(update=True))
         tools_menu.addSeparator()
         tools_menu.addAction(self.settings_action)
         help_menu = self.menuBar().addMenu("&Help")
@@ -303,10 +316,12 @@ class MainWindow(QMainWindow):
         dialog = AddUrlDialog(
             default_folder=self._default_folder,
             previous_downloads=self.controller.previous_downloads,
-            video_enabled=self.controller.preferences.video_enabled,
+            video_enabled=True,  # M17: choosing a video sets up the tools if needed
             parent=self,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            if dialog.video and not self._video_add_on_on():
+                return
             self.add_download(
                 dialog.url,
                 dialog.folder,
@@ -367,13 +382,31 @@ class MainWindow(QMainWindow):
         self._show_next_handoff()
 
     def _video_add_on_on(self) -> bool:
-        """True if video pages may be downloaded; asks (once) to turn the add-on on."""
+        """True if video pages may be downloaded. Without yt-dlp, offers the one-click setup
+        (M17), which shows the terms notice too; else asks (once) to turn the add-on on."""
         preferences = self.controller.preferences
-        if preferences.video_enabled:
+        if self.controller.ytdlp_missing():
+            if not self.setup_video_tools():
+                return False
+        elif preferences.video_enabled:
             return True
-        if not self.confirm_video_terms():
+        elif not self.confirm_video_terms():
             return False
+        preferences = self.controller.preferences
         self.controller.set_preferences(replace(preferences, video_enabled=True))
+        return True
+
+    def setup_video_tools(self, *, update: bool = False) -> bool:
+        """The one-click setup of yt-dlp, ffmpeg and Deno (M17); True once they're there.
+        Setting up turns video-page downloads on: its dialog shows the terms notice."""
+        dialog = ToolSetupDialog(
+            update=update, proxy=self.controller.preferences.proxy or None, parent=self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        preferences = self.controller.preferences
+        if not preferences.video_enabled:
+            self.controller.set_preferences(replace(preferences, video_enabled=True))
         return True
 
     def confirm_video_terms(self) -> bool:
@@ -430,6 +463,7 @@ class MainWindow(QMainWindow):
             self.apply_preferences(dialog.preferences())
 
     def apply_preferences(self, preferences) -> None:
+        self.motion.set_enabled(animations_wanted(preferences))
         old_default = self.controller.preferences.default_folder
         old_theme = self.controller.preferences.theme
         self.controller.set_preferences(preferences)
@@ -574,6 +608,8 @@ class MainWindow(QMainWindow):
     def open_convert_dialog(self, source: Path | None = None) -> ConvertDialog:
         """The converter (M12a), non-blocking; returns it so tests can drive it."""
         found = find_ffmpeg(self.controller.preferences.ffmpeg_path)
+        if found is None and self.setup_video_tools():  # M17: one click instead of winget
+            found = find_ffmpeg(self.controller.preferences.ffmpeg_path)
         dialog = ConvertDialog(ffmpeg=[str(found)] if found else None, source=source, parent=self)
         dialog.show_requested.connect(reveal_in_explorer)
         self.convert_dialog = dialog
@@ -706,8 +742,21 @@ class MainWindow(QMainWindow):
         sidebar = self.body.saveState().toBase64().data().decode("ascii")
         self.controller.store.set_setting(_LAYOUT_KEYS[3], sidebar)
 
+    def _glow_new_rows(self, _parent, first: int, last: int) -> None:
+        for row in range(first, last + 1):
+            self.motion.glow(self.controller.model.record_at(row).id, "new")
+
+    def _glow_state(self, download_id: int, state: DownloadState) -> None:
+        kind = {DownloadState.COMPLETED: "done", DownloadState.FAILED: "failed"}.get(state)
+        if kind:
+            self.motion.glow(download_id, kind)
+
     def _update_details(self, *_args: object) -> None:
         record = self.selected_record()
+        shown = getattr(self, "_details_for", None)
+        self._details_for = record.id if record is not None else None
+        if record is not None and record.id != shown and self.motion.enabled:
+            fade_in(self.details)  # a new selection fades in; live updates don't
         if record is None:
             self.details.show_record(None)
             return

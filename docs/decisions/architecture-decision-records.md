@@ -815,3 +815,26 @@ deleted. A changed decision gets a new record that supersedes the old one.
 - **Consequences:** about 45-70 min for a 2-hour film; the phone warms up; the APK grows by
   the native library (a few MB). Whisper sometimes invents text in silence or music, so known
   filler lines are dropped. Translation quality is Whisper's.
+
+## ADR-0028: One-click setup of the video tools (M17)
+
+- **Status:** Accepted (2026-12-04). Changes ADR-0020's "installed by the user".
+- **Context:** The owner shared SDM with friends: YouTube downloads and conversion didn't
+  work, because yt-dlp, ffmpeg and (since late 2025) Deno had to be installed by hand with
+  winget. The owner chose a one-click setup inside SDM over bundling (installer ~200 MB more,
+  and yt-dlp goes stale in weeks) and over running winget (missing on some PCs).
+- **Decision:** Tools > Set up video downloads (also offered the first time a video is
+  chosen, and when Convert finds no ffmpeg) fetches, with SDM's own engine and network
+  policy, from the projects' official GitHub releases: `yt-dlp.exe` (Unlicense),
+  yt-dlp's FFmpeg build `ffmpeg-master-latest-win64-gpl.zip` (GPL; SDM doesn't distribute
+  it, the user's PC downloads it) and Deno's `deno-x86_64-pc-windows-msvc.zip` (MIT). Each
+  file must match the SHA-256 its project publishes beside it; only `yt-dlp.exe`,
+  `ffmpeg.exe`, `ffprobe.exe` and `deno.exe` are taken out of the zips, by name, into
+  `%LOCALAPPDATA%\SDM\tools`, written next to the target and swapped in. SDM looks there
+  first, and passes Deno to yt-dlp with `--js-runtimes deno:<path>`. The setup dialog shows
+  the terms notice; finishing it turns video-page downloads on (the owner's choice).
+  Tools > Update video tools fetches the newest versions.
+- **Consequences:** About 270 MB downloaded once (470 MB on disk, measured 2026-12-04). The
+  checksum comes from the same GitHub release as the file, so it guards against corrupted
+  or swapped downloads in transit but not against a compromised release; HTTPS to github.com
+  is the trust anchor, as with a manual winget install. Updates are manual for now.

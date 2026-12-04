@@ -88,7 +88,7 @@ def test_cancel_stops_ffmpeg_and_deletes_the_partial_file(qtbot, tmp_path, sourc
 def test_without_ffmpeg_the_window_says_how_to_get_it(qtbot, source):
     dialog = make_dialog(qtbot, source, ffmpeg=None)
     assert not dialog.convert_button.isEnabled()
-    assert "winget install Gyan.FFmpeg" in dialog.status_label.text()
+    assert "Tools > Set up video downloads" in dialog.status_label.text()
     assert dialog.start() is False
 
 

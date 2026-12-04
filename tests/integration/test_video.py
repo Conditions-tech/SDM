@@ -153,7 +153,7 @@ def test_turned_off_or_missing_yt_dlp_is_explained(qtbot, videos, monkeypatch):
     monkeypatch.setattr(controller, "_ytdlp_command", lambda: None)
     other = controller.add(PAGE, folder, video="720p")
     wait_for(qtbot, controller, other.id, DownloadState.FAILED)
-    assert "winget install yt-dlp.yt-dlp" in controller.store.get(other.id).error
+    assert "Tools > Set up video downloads" in controller.store.get(other.id).error
 
 
 def test_an_unknown_quality_is_refused(videos):
@@ -242,10 +242,12 @@ def test_the_bridge_accepts_a_video_page():
 
 
 @pytest.fixture
-def window(qtbot, make_controller, tmp_path):
+def window(qtbot, make_controller, tmp_path, monkeypatch):
     from sdm.ui.main_window import MainWindow
 
-    window = MainWindow(make_controller(start=False), default_folder=tmp_path)
+    controller = make_controller(start=False)
+    monkeypatch.setattr(controller, "_ytdlp_command", lambda: FAKE_YTDLP)  # yt-dlp is there
+    window = MainWindow(controller, default_folder=tmp_path)
     window.confirm_quit = lambda active: True
     qtbot.addWidget(window)
     return window
@@ -314,7 +316,7 @@ def test_audio_that_couldnt_be_converted_is_not_called_done(qtbot, videos, monke
     record = controller.add(PAGE, folder, video="mp3")
     wait_for(qtbot, controller, record.id, DownloadState.FAILED)
     error = controller.store.get(record.id).error
-    assert "couldn't be turned into MP3" in error and "winget install Gyan.FFmpeg" in error
+    assert "couldn't be turned into MP3" in error and "Tools > Set up video downloads" in error
     assert not any(p.suffix == ".webm" for p in folder.iterdir())  # nothing half-done in Downloads
     assert (folder / f".sdm-video-{record.id}").exists()  # kept: Retry converts it
 
@@ -326,3 +328,31 @@ def test_converting_to_mp3_is_shown(qtbot, videos):
     record = controller.add(PAGE, folder, video="mp3")
     wait_for(qtbot, controller, record.id, DownloadState.COMPLETED)
     assert any(text.startswith("Converting to MP3") for text in stages)
+
+
+def test_without_ytdlp_sdm_offers_the_one_click_setup(window, monkeypatch):
+    # The owner's friends (2026-12-04): YouTube didn't work because yt-dlp wasn't installed.
+    monkeypatch.setattr(window.controller, "_ytdlp_command", lambda: None)
+    offered = []
+    monkeypatch.setattr(window, "confirm_video_terms", lambda: pytest.fail("terms asked twice"))
+
+    def declined(update=False):
+        offered.append(update)
+        return False
+
+    monkeypatch.setattr(window, "setup_video_tools", declined)
+    window.receive_handoff(video_request())
+    assert offered == [False] and window.handoff_dialog is None
+
+    def installed(update=False):
+        offered.append(update)
+        monkeypatch.setattr(window.controller, "_ytdlp_command", lambda: FAKE_YTDLP)
+        window.controller.set_preferences(
+            replace(window.controller.preferences, video_enabled=True)
+        )
+        return True
+
+    monkeypatch.setattr(window, "setup_video_tools", installed)
+    window.receive_handoff(video_request())
+    assert window.handoff_dialog is not None and window.handoff_dialog.video == "1080p"
+    assert window.controller.preferences.video_enabled is True

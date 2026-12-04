@@ -36,6 +36,23 @@ SDM for Android 1.2.0 (M18d Whisper subtitles, lyrics, themes).
 - yt-dlp 2026.11.23 (2026.10.26 said YouTube videos were "not available").
 - Debug builds install beside the release app ("SDM test", package suffix `.debug`).
 
+## [1.4.1] - 2026-12-04
+
+### Added
+
+- **Animations:** progress bars glide instead of jumping; a new download glows blue, a
+  finished one green and a failed one red for a moment; the details panel fades in on a new
+  selection. Settings > General can turn them off.
+
+## [1.4.0] - 2026-12-04
+
+### Added
+
+- **One-click setup for video downloads and Convert:** SDM now fetches yt-dlp, ffmpeg and
+  Deno itself (Tools > Set up video downloads, or offered the first time you choose a video),
+  checks each file's published SHA-256 and keeps them in its own folder. No more winget.
+  Tools > Update video tools gets newer versions (ADR-0028).
+
 ## [android-1.1.0] - 2026-11-24
 
 SDM for Android 1.1.0 (M17 players, M18 subtitles).

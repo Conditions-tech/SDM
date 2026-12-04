@@ -34,6 +34,7 @@ class Preferences:
     ytdlp_path: str = ""  # "" = find yt-dlp like ffmpeg
     video_quality: str = "1080p"  # the quality chosen last time, offered first (M12)
     video_login_browser: str = ""  # "" = no login; else a key of LOGIN_BROWSERS (M15, opt-in)
+    animations: bool = True  # gliding bars, row glows, fades (Settings > General)
     proxy: str = ""  # "" = direct; else an HTTP proxy "http://host:port" (M16, ADR-0022)
 
     @property
