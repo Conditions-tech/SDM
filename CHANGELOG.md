@@ -12,6 +12,13 @@ while SDM is in 0.x.
   a notification and Cancel. Models download only when asked (base 60 MB "Fast", small 190 MB
   "Better"), are checked against fixed SHA-256 values and can be deleted in Settings. The
   owner checked it on a Japanese video on their phone.
+- Song lyrics in Now Playing: timed lines scroll with the music and the sung line lights up
+  (tap a line to jump there), in any language. From the song file's own tag, LRCLIB.net (only
+  title, artist, album and length are sent), a picked .lrc file, or Whisper on the phone.
+- Delete permanently: long-press a song or video, or "Delete file" on a finished download;
+  Android asks to confirm.
+- Light and dark themes (Settings → Look: as the phone, light, dark) and a slow moving glow of
+  colours behind the screen titles.
 - Music and Videos: a filter like the phone's music app: hide files under a size (0-2 MB) or
   length (0-5 min), and choose which folders show (with counts).
 - A calmer now-playing screen: the artwork breathes slowly and the blurred background drifts.

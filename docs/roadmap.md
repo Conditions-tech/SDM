@@ -811,5 +811,7 @@ phone) to later and asked for the three steps below first (ADR-0026).
     player reloads them as they grow.
   - Checked: PC tests (text parsing, sound conversion, models, the job), 6 tests on the phone,
     and the owner made English subtitles for a Japanese video on their phone.
-- Also on the branch: a size/length/folder filter for Music and Videos, a calmer now-playing
+- Also on the branch (owner checked each on the phone): song lyrics that follow the music
+  (file tag, LRCLIB.net, .lrc, Whisper in the song's language), permanent delete for songs,
+  videos and downloads, light and dark themes with a moving glow, a size/length/folder filter for Music and Videos, a calmer now-playing
   screen, "Joining video and sound…" at the end of video-page downloads, yt-dlp 2026.11.23.

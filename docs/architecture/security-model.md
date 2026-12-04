@@ -110,6 +110,10 @@ The Android engine (`android/engine`) applies the same rules with its own code a
   source tag. Models are downloaded only on request through SDM's engine and rejected unless
   their size and SHA-256 match fixed values, so a changed file is never loaded. Speech never
   leaves the phone.
+- Lyrics (2026-12-04): LRCLIB.net is asked through `policyClient`, only when the user opens
+  Lyrics, with the song's title, artist, album and length; answers are size-capped and parsed
+  as text. MP3 tags are read with capped sizes. Deleting files goes through Android's own
+  confirmation (MediaStore delete request) and only MediaStore uris, never paths.
 - A fix to a safety rule must be made in both engines.
 
 ## Environment notes
