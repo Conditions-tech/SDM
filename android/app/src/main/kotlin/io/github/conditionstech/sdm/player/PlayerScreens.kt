@@ -328,7 +328,7 @@ internal fun GradientSeekBar(fraction: Float, onDrag: (Float) -> Unit, onRelease
 @Composable
 private fun Pill(onClick: () -> Unit, content: @Composable () -> Unit) {
     Row(
-        Modifier.clip(RoundedCornerShape(50)).background(Color.White.copy(alpha = 0.10f)).clickable(onClick = onClick)
+        Modifier.clip(RoundedCornerShape(50)).background(SdmColors.Text.copy(alpha = 0.08f)).clickable(onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) { content() }

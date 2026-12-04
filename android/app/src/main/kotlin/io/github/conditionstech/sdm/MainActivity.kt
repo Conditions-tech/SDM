@@ -157,6 +157,7 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
+            io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxWidth().height(300.dp))
             when (tab) {
                 0 -> HomeScreen(app.downloads, app.conversions, app.preferences, app.library, shared, onSharedHandled)
                 1 -> TabPage("Music") { MusicScreen(app.library, app.playlists, filter = app.preferences.mediaFilter) { songs, song -> app.musicPlayer.play(songs, song) } }
@@ -181,7 +182,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // SDM is always dark (owner's design choice): light status and navigation bar icons.
+        // Transparent bars; SdmTheme sets light or dark icons to match the theme.
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(android.graphics.Color.TRANSPARENT),
@@ -189,7 +190,7 @@ class MainActivity : ComponentActivity() {
         val app = application as SdmApplication
         if (savedInstanceState == null) takeShared(intent)
         setContent {
-            SdmTheme { SdmTabs(app, shared, onSharedHandled = { shared = null }) }
+            SdmTheme(app.preferences.theme) { SdmTabs(app, shared, onSharedHandled = { shared = null }) }
         }
     }
 
@@ -250,8 +251,10 @@ fun HomeScreen(
 
     Scaffold(
         contentWindowInsets = WindowInsets.statusBars,
+        containerColor = Color.Transparent, // the moving glow shows through
         topBar = {
             TopAppBar(
+                colors = androidx.compose.material3.TopAppBarDefaults.topAppBarColors(containerColor = Color.Transparent),
                 title = { Text("Downloads", style = ScreenTitle) },
                 actions = {
                     TextButton(onClick = { showSettings = true }) { Text("Settings") }
@@ -576,6 +579,13 @@ private fun SettingsDialog(preferences: Preferences, library: MediaStoreLibrary,
                     preferences.saveSubtitles,
                     preferences::changeSaveSubtitles,
                 )
+                Spacer(Modifier.height(16.dp))
+                Text("Look", style = MaterialTheme.typography.titleSmall)
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    io.github.conditionstech.sdm.ui.ThemeMode.entries.forEach { mode ->
+                        FilterChip(selected = preferences.theme == mode, onClick = { preferences.changeTheme(mode) }, label = { Text(mode.label) })
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 MediaFilterSettings(preferences, library)
                 Spacer(Modifier.height(16.dp))

@@ -4,6 +4,22 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Size
 import androidx.compose.foundation.Image
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.material3.lightColorScheme
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.ReadOnlyComposable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.platform.LocalView
+import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
@@ -36,47 +52,80 @@ import io.github.conditionstech.sdm.R
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
+/** Light, dark, or as the phone is set (Settings). */
+enum class ThemeMode(val label: String) { SYSTEM("As the phone"), LIGHT("Light"), DARK("Dark") }
+
+/** One set of SDM's colours. */
+class SdmPalette(
+    val background: Color,
+    val surface: Color,
+    val raised: Color,
+    val line: Color,
+    val sky: Color,
+    val text: Color,
+    val muted: Color,
+    val error: Color,
+    /** The slow moving glow behind the screen titles. */
+    val glow: List<Color>,
+)
+
+private val DarkPalette = SdmPalette(
+    background = Color(0xFF0A0A12), surface = Color(0xFF13131D), raised = Color(0xFF1C1C29), line = Color(0xFF2A2A3A),
+    sky = Color(0xFF38BDF8), text = Color(0xFFF4F4F8), muted = Color(0xFF9A9AB0), error = Color(0xFFFF6B7A),
+    glow = listOf(Color(0x666366F1), Color(0x4D38BDF8), Color(0x40C04BD8)),
+)
+private val LightPalette = SdmPalette(
+    background = Color(0xFFF5F5FA), surface = Color(0xFFFFFFFF), raised = Color(0xFFFFFFFF), line = Color(0xFFE1E1EA),
+    sky = Color(0xFF0B84C6), text = Color(0xFF15151F), muted = Color(0xFF66667A), error = Color(0xFFD23A4B),
+    glow = listOf(Color(0xFF9DB9FF), Color(0xFFFFB8D4), Color(0xFFCDBDFF)),
+)
+
+private val LocalPalette = staticCompositionLocalOf { DarkPalette }
+
 /**
- * SDM's dark, artwork-led look (owner's choice, 2026-11-24): deep navy-black surfaces, the
- * logo's indigo-to-sky gradient as the accent, big bold titles, generous rounded corners.
- * Our own design; no other app's assets or layouts.
+ * SDM's artwork-led look (owner's choice, 2026-11-24), now light or dark (owner's request,
+ * 2026-12-04): the logo's indigo-to-sky gradient as the accent, big bold titles, generous
+ * rounded corners. Our own design and colours; no other app's assets or layouts.
  */
 object SdmColors {
-    val Background = Color(0xFF0A0A12)
-    val Surface = Color(0xFF13131D)
-    val Raised = Color(0xFF1C1C29)
-    val Line = Color(0xFF2A2A3A)
+    val Background: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.background
+    val Surface: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.surface
+    val Raised: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.raised
+    val Line: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.line
+    val Sky: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.sky
+    val Text: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.text
+    val Muted: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.muted
+    val Error: Color @Composable @ReadOnlyComposable get() = LocalPalette.current.error
+    val Glow: List<Color> @Composable @ReadOnlyComposable get() = LocalPalette.current.glow
+    val IsDark: Boolean @Composable @ReadOnlyComposable get() = LocalPalette.current === DarkPalette
     val Indigo = Color(0xFF6366F1)
-    val Sky = Color(0xFF38BDF8)
-    val Text = Color(0xFFF4F4F8)
-    val Muted = Color(0xFF9A9AB0)
-    val Error = Color(0xFFFF6B7A)
+    private val SkyBright = Color(0xFF38BDF8)
 
     /** The accent: SDM's logo gradient, used for progress, the play button and highlights. */
-    val Accent = Brush.linearGradient(listOf(Indigo, Sky))
+    val Accent = Brush.linearGradient(listOf(Indigo, SkyBright))
 }
 
-private val Colors = darkColorScheme(
-    primary = SdmColors.Sky,
-    onPrimary = Color(0xFF041019),
+private fun colorsOf(p: SdmPalette, dark: Boolean) = (if (dark) darkColorScheme() else lightColorScheme()).copy(
+    primary = p.sky,
+    onPrimary = if (dark) Color(0xFF041019) else Color.White,
     primaryContainer = SdmColors.Indigo,
     onPrimaryContainer = Color.White,
     secondary = SdmColors.Indigo,
-    secondaryContainer = Color(0xFF26264A),
-    onSecondaryContainer = SdmColors.Text,
-    background = SdmColors.Background,
-    onBackground = SdmColors.Text,
-    surface = SdmColors.Background,
-    onSurface = SdmColors.Text,
-    surfaceVariant = SdmColors.Raised,
-    onSurfaceVariant = SdmColors.Muted,
-    surfaceContainer = SdmColors.Surface,
-    surfaceContainerLow = SdmColors.Surface,
-    surfaceContainerHigh = SdmColors.Raised,
-    surfaceContainerHighest = SdmColors.Raised,
-    outline = SdmColors.Line,
-    outlineVariant = SdmColors.Line,
-    error = SdmColors.Error,
+    secondaryContainer = if (dark) Color(0xFF26264A) else Color(0xFFE3E3FF),
+    onSecondaryContainer = p.text,
+    background = p.background,
+    onBackground = p.text,
+    surface = p.background,
+    onSurface = p.text,
+    surfaceVariant = p.raised,
+    onSurfaceVariant = p.muted,
+    surfaceContainer = p.surface,
+    surfaceContainerLow = p.surface,
+    surfaceContainerHigh = p.raised,
+    surfaceContainerHighest = p.raised,
+    outline = p.line,
+    outlineVariant = p.line,
+    error = p.error,
 )
 
 private val Type = Typography().let { base ->
@@ -98,8 +147,49 @@ private val Shape = Shapes(
 )
 
 @Composable
-fun SdmTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = Colors, typography = Type, shapes = Shape, content = content)
+fun SdmTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) {
+    val dark = when (mode) { ThemeMode.SYSTEM -> isSystemInDarkTheme(); ThemeMode.LIGHT -> false; ThemeMode.DARK -> true }
+    val palette = if (dark) DarkPalette else LightPalette
+    val view = LocalView.current
+    if (!view.isInEditMode) {
+        SideEffect { // dark icons on a light screen, light icons on a dark one
+            (view.context as? android.app.Activity)?.window?.let { window ->
+                WindowCompat.getInsetsController(window, view).apply {
+                    isAppearanceLightStatusBars = !dark
+                    isAppearanceLightNavigationBars = !dark
+                }
+            }
+        }
+    }
+    CompositionLocalProvider(LocalPalette provides palette) {
+        MaterialTheme(colorScheme = colorsOf(palette, dark), typography = Type, shapes = Shape, content = content)
+    }
+}
+
+/**
+ * A slow, soft glow of the theme's colours drifting behind the screen titles and fading into
+ * the background (owner's request). Our own take on a common moving-gradient style; Android's
+ * "Remove animations" setting stops it.
+ */
+@Composable
+fun MovingGlow(modifier: Modifier = Modifier) {
+    val colors = SdmColors.Glow
+    val background = SdmColors.Background
+    val motion = rememberInfiniteTransition(label = "glow")
+    fun drift(ms: Int) = infiniteRepeatable<Float>(tween(ms, easing = LinearEasing), RepeatMode.Reverse)
+    val a by motion.animateFloat(0f, 1f, drift(13_000), label = "a")
+    val b by motion.animateFloat(0f, 1f, drift(17_000), label = "b")
+    val c by motion.animateFloat(0f, 1f, drift(21_000), label = "c")
+    Canvas(modifier) {
+        val w = size.width
+        val h = size.height
+        fun blob(color: Color, x: Float, y: Float, r: Float) =
+            drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(x, y), r), r, Offset(x, y))
+        blob(colors[0], w * (0.15f + 0.5f * a), h * (0.55f - 0.25f * c), w * 0.75f)
+        blob(colors[1], w * (0.95f - 0.6f * b), h * (0.25f + 0.3f * a), w * 0.65f)
+        blob(colors[2], w * (0.4f + 0.4f * c), h * (0.15f + 0.35f * b), w * 0.55f)
+        drawRect(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), startY = h * 0.45f, endY = h))
+    }
 }
 
 /** The big screen titles ("Music", "Videos", "Downloads"). */

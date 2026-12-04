@@ -23,6 +23,18 @@ class Preferences(context: Context) {
     var saveSubtitles by mutableStateOf(stored.getBoolean(SAVE_SUBTITLES, true))
         private set
 
+    /** Light, dark or as the phone (owner's request, 2026-12-04); SDM was always dark before. */
+    var theme by mutableStateOf(
+        runCatching { io.github.conditionstech.sdm.ui.ThemeMode.valueOf(stored.getString(THEME, null) ?: "DARK") }
+            .getOrDefault(io.github.conditionstech.sdm.ui.ThemeMode.DARK),
+    )
+        private set
+
+    fun changeTheme(mode: io.github.conditionstech.sdm.ui.ThemeMode) {
+        theme = mode
+        stored.edit().putString(THEME, mode.name).apply()
+    }
+
     /** Which songs and videos Music and Videos show (by size, length and folder). */
     var mediaFilter by mutableStateOf(
         MediaFilter(
@@ -76,6 +88,7 @@ class Preferences(context: Context) {
 
     private companion object {
         const val VIDEO_PAGES = "video_pages_enabled"
+        const val THEME = "theme"
         const val SAVE_SUBTITLES = "save_subtitles"
         const val FILTER_BY_SIZE = "filter_by_size"
         const val FILTER_MIN_KB = "filter_min_kb"
