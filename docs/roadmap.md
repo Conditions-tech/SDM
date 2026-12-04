@@ -22,7 +22,7 @@ and its tests have actually run and passed.
 | M14 | Android version: a native Kotlin app (APK) | Done (2026-11-23; SDM for Android 1.0.0 released) |
 | M15 | Media on Android: converter (MP4, M4A, MP3) and video pages (yt-dlp, off by default) | Done (2026-11-23; released in Android 1.0.0) |
 | M17 | Android: music and video players | Done (2026-11-24; SDM for Android 1.1.0) |
-| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done on the branch, not released (ADR-0027) |
+| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done; released in Android 1.2.0 (ADR-0027) |
 
 ## M0: Environment inspection (done)
 
@@ -798,7 +798,7 @@ phone) to later and asked for the three steps below first (ADR-0026).
   own request: YouTube now guards subtitle files with an anti-bot token. SDM won't get around
   bot detection (non-negotiable rules), so page subtitles work for sites without that guard;
   YouTube films need OpenSubtitles (or Whisper later).
-- M18d (done, 2026-12-04, not yet released; ADR-0027): Whisper makes English subtitles on the
+- M18d (done, 2026-12-04, Android 1.2.0; ADR-0027): Whisper makes English subtitles on the
   phone for videos with none anywhere.
   - M18d-0: speed test on the owner's phone (docs/research/whisper-speed-m18d.md): 312 s of
     speech took 113 s with base and 176 s with small; the owner approved both.

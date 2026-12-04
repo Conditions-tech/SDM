@@ -6,6 +6,10 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+## [android-1.2.0] - 2026-12-04
+
+SDM for Android 1.2.0 (M18d Whisper subtitles, lyrics, themes).
+
 - M18d: make English subtitles on the phone (whisper.cpp v1.9.6, built into SDM). The player's
   Subtitles menu offers "Make English subtitles on this phone": the video's speech is decoded
   to 16 kHz mono and turned into English text in 5-minute pieces, saved after each piece, with
