@@ -15,6 +15,11 @@ while SDM is in 0.x.
 - Song lyrics in Now Playing: timed lines scroll with the music and the sung line lights up
   (tap a line to jump there), in any language. From the song file's own tag, LRCLIB.net (only
   title, artist, album and length are sent), a picked .lrc file, or Whisper on the phone.
+- Lyrics: Hindi script is shown in English letters (Bangla and English as they are); long-press
+  a line to fix its spelling; ±0.5 s to line them up; songs saved from YouTube are found by the
+  parts of their title. Whisper writes lyrics in shorter lines.
+- The moving glow pulses with the music's loudness (measured on the phone, no microphone).
+- MP3 from a video page: the conversion takes seconds instead of over 30 s.
 - Delete permanently: long-press a song or video, or "Delete file" on a finished download;
   Android asks to confirm.
 - Light and dark themes (Settings → Look: as the phone, light, dark) and a slow moving glow of
