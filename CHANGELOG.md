@@ -6,6 +6,8 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+## [1.4.1] - 2026-12-04
+
 ### Added
 
 - **Animations:** progress bars glide instead of jumping; a new download glows blue, a
