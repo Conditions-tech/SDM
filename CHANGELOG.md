@@ -6,6 +6,20 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+- M18d: make English subtitles on the phone (whisper.cpp v1.9.6, built into SDM). The player's
+  Subtitles menu offers "Make English subtitles on this phone": the video's speech is decoded
+  to 16 kHz mono and turned into English text in 5-minute pieces, saved after each piece, with
+  a notification and Cancel. Models download only when asked (base 60 MB "Fast", small 190 MB
+  "Better"), are checked against fixed SHA-256 values and can be deleted in Settings. The
+  owner checked it on a Japanese video on their phone.
+- Music and Videos: a filter like the phone's music app: hide files under a size (0-2 MB) or
+  length (0-5 min), and choose which folders show (with counts).
+- A calmer now-playing screen: the artwork breathes slowly and the blurred background drifts.
+- Video-page downloads say "Joining video and sound…" (or "Making the MP3…", "Saving to
+  Download/SDM…") at the end instead of a falling speed.
+- yt-dlp 2026.11.23 (2026.10.26 said YouTube videos were "not available").
+- Debug builds install beside the release app ("SDM test", package suffix `.debug`).
+
 ## [android-1.1.0] - 2026-11-24
 
 SDM for Android 1.1.0 (M17 players, M18 subtitles).

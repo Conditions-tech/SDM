@@ -106,6 +106,10 @@ The Android engine (`android/engine`) applies the same rules with its own code a
   automatic redirects). The user's OpenSubtitles API key and sign-in token are kept in the
   app's private preferences and never logged; the password is not stored. A search sends the
   file's movie hash and name to OpenSubtitles, only when the user taps it.
+- Whisper (M18d, ADR-0027): native code (whisper.cpp) is built from a pinned, hash-checked
+  source tag. Models are downloaded only on request through SDM's engine and rejected unless
+  their size and SHA-256 match fixed values, so a changed file is never loaded. Speech never
+  leaves the phone.
 - A fix to a safety rule must be made in both engines.
 
 ## Environment notes

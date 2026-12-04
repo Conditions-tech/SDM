@@ -22,7 +22,7 @@ and its tests have actually run and passed.
 | M14 | Android version: a native Kotlin app (APK) | Done (2026-11-23; SDM for Android 1.0.0 released) |
 | M15 | Media on Android: converter (MP4, M4A, MP3) and video pages (yt-dlp, off by default) | Done (2026-11-23; released in Android 1.0.0) |
 | M17 | Android: music and video players | Done (2026-11-24; SDM for Android 1.1.0) |
-| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) later (ADR-0026) |
+| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done on the branch, not released (ADR-0027) |
 
 ## M0: Environment inspection (done)
 
@@ -798,5 +798,18 @@ phone) to later and asked for the three steps below first (ADR-0026).
   own request: YouTube now guards subtitle files with an anti-bot token. SDM won't get around
   bot detection (non-negotiable rules), so page subtitles work for sites without that guard;
   YouTube films need OpenSubtitles (or Whisper later).
-- Later (M18d, optional): Whisper (whisper.cpp) to make English subtitles on the phone for
-  videos with none anywhere; first a speed test on the owner's phone.
+- M18d (done, 2026-12-04, not yet released; ADR-0027): Whisper makes English subtitles on the
+  phone for videos with none anywhere.
+  - M18d-0: speed test on the owner's phone (docs/research/whisper-speed-m18d.md): 312 s of
+    speech took 113 s with base and 176 s with small; the owner approved both.
+  - M18d-1: whisper.cpp v1.9.6 built into the app (NDK, CMake, a small JNI bridge), always
+    optimised (-O3; the unoptimised debug build was 30x slower).
+  - M18d-2: the video's sound decoded by Android (MediaExtractor, MediaCodec) to 16 kHz mono
+    in 5-minute pieces.
+  - M18d-3/4: models downloaded only on request through SDM's engine and checked by SHA-256;
+    a background job with a notification, Cancel, and subtitles saved after each piece; the
+    player reloads them as they grow.
+  - Checked: PC tests (text parsing, sound conversion, models, the job), 6 tests on the phone,
+    and the owner made English subtitles for a Japanese video on their phone.
+- Also on the branch: a size/length/folder filter for Music and Videos, a calmer now-playing
+  screen, "Joining video and sound…" at the end of video-page downloads, yt-dlp 2026.11.23.

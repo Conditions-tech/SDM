@@ -790,4 +790,28 @@ deleted. A changed decision gets a new record that supersedes the old one.
 - **Deferred:** Whisper (whisper.cpp, MIT) to make subtitles on the phone: needs the Android
   NDK and a 75-500 MB model; a speed test on the owner's phone comes first.
 - **Consequences:** online search needs an account and has a small daily limit; films that
-  aren't in the database, and home videos, still get no subtitles until Whisper.
+  aren't in the database, and home videos, still get no subtitles until Whisper (ADR-0027).
+
+## ADR-0027: Whisper subtitles on the phone (M18d)
+
+- **Date:** 2026-12-04 · **Status:** Accepted (owner approved base + small after the speed test)
+- **Context:** ADR-0026 deferred Whisper to a speed test. On the owner's phone (Snapdragon
+  7s Gen 3) 312 s of speech took 113 s with base and 176 s with small
+  (docs/research/whisper-speed-m18d.md).
+- **Decision:**
+  - whisper.cpp v1.9.6 (MIT), fetched by CMake at a pinned tag with a fixed SHA-256 and
+    built into the app with the Android NDK (r30) and CMake 4.1.2; arm64 with dotprod/fp16;
+    always -O3. A small JNI bridge returns UTF-8 bytes (Java's modified UTF-8 can't carry
+    emoji) and checks a cancel flag.
+  - Models: the multilingual 5-bit base (60 MB) and small (190 MB) from Hugging Face
+    (ggerganov/whisper.cpp), downloaded only when the user asks, through SDM's engine and
+    network policy, and refused unless size and SHA-256 match fixed values. Stored in the
+    app's private storage; deletable in Settings. Nothing is bundled in the APK.
+  - Sound is decoded with Android's own MediaExtractor/MediaCodec (no ffmpeg), mixed to
+    16 kHz mono, and transcribed with "detect language, translate to English" in 5-minute
+    pieces; each piece's subtitles are saved at once (ADR-0026's private SRT store).
+  - Runs in DownloadService as a foreground job with a notification and Cancel; threads =
+    cores - 2 (2 to 6).
+- **Consequences:** about 45-70 min for a 2-hour film; the phone warms up; the APK grows by
+  the native library (a few MB). Whisper sometimes invents text in silence or music, so known
+  filler lines are dropped. Translation quality is Whisper's.
