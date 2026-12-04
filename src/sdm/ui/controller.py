@@ -43,8 +43,7 @@ from sdm.engine.manager import (
 from sdm.engine.models import DownloadSettings
 from sdm.engine.policy import NetworkPolicy
 from sdm.media.ffmpeg import find_ffmpeg
-from sdm.media.ytdlp import INSTALL_HINT as YTDLP_INSTALL_HINT
-from sdm.media.ytdlp import QUALITIES, find_ytdlp, work_folder
+from sdm.media.ytdlp import QUALITIES, find_deno, find_ytdlp, work_folder
 from sdm.scheduler.persist import load_queue_settings, save_queue_settings
 from sdm.scheduler.queue import QueueEntry, QueueSettings, plan_queue, reorder, retry_delay
 from sdm.storage.database import DownloadStore
@@ -386,6 +385,9 @@ class DownloadController(QObject):
         record = self.store.get(download_id)
         return self._videos if record is not None and record.video else self._manager
 
+    def ytdlp_missing(self) -> bool:
+        return self._ytdlp_command() is None
+
     def _ytdlp_command(self) -> list[str] | None:
         """How to run yt-dlp (tests replace this with a fake)."""
         found = find_ytdlp(self.preferences.ytdlp_path)
@@ -396,7 +398,7 @@ class DownloadController(QObject):
         if not self.preferences.video_enabled:
             problem = "Video-page downloads are turned off (Tools > Settings > Media)."
         elif command is None:
-            problem = f"yt-dlp wasn't found. {YTDLP_INSTALL_HINT}"
+            problem = "yt-dlp isn't set up. Use Tools > Set up video downloads, then Retry."
         else:
             problem = None
         if problem or command is None:
@@ -410,6 +412,7 @@ class DownloadController(QObject):
             policy=self._policy_for(record),
             login_browser=self.preferences.video_login_browser or None,
             proxy=self.preferences.proxy or None,
+            deno=find_deno(),
         )
 
     def resume_all(self) -> int:

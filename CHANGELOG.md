@@ -6,6 +6,13 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+### Added
+
+- **One-click setup for video downloads and Convert:** SDM now fetches yt-dlp, ffmpeg and
+  Deno itself (Tools > Set up video downloads, or offered the first time you choose a video),
+  checks each file's published SHA-256 and keeps them in its own folder. No more winget.
+  Tools > Update video tools gets newer versions (ADR-0025).
+
 ## [android-1.1.0] - 2026-11-24
 
 SDM for Android 1.1.0 (M17 players, M18 subtitles).

@@ -361,6 +361,11 @@ def no_blocking_dialogs(monkeypatch):
 
     for name in ("question", "warning", "information", "critical"):
         monkeypatch.setattr(QMessageBox, name, staticmethod(unexpected))
+    # The video-tools setup (M17) would download for real and wait: it is declined unless a
+    # test replaces it.
+    from sdm.ui.tool_setup_dialog import ToolSetupDialog
+
+    monkeypatch.setattr(ToolSetupDialog, "exec", lambda self: 0)
 
 
 class BridgeHarness:

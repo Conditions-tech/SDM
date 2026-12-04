@@ -261,9 +261,7 @@ class SettingsDialog(QDialog):
 
     def _update_ytdlp_status(self) -> None:
         found = find_ytdlp(self.ytdlp_edit.text().strip())
-        _show_tool(
-            self.ytdlp_status, found, f"yt-dlp wasn't found. {YTDLP_HINT}, then restart SDM."
-        )
+        _show_tool(self.ytdlp_status, found, f"yt-dlp wasn't found. {YTDLP_HINT}.")
 
     def _browse_ytdlp(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(self, "yt-dlp", "", "yt-dlp (yt-dlp.exe)")
@@ -272,9 +270,7 @@ class SettingsDialog(QDialog):
 
     def _update_ffmpeg_status(self) -> None:
         found = find_ffmpeg(self.ffmpeg_edit.text().strip())
-        _show_tool(
-            self.ffmpeg_status, found, f"ffmpeg wasn't found. {INSTALL_HINT}, then restart SDM."
-        )
+        _show_tool(self.ffmpeg_status, found, f"ffmpeg wasn't found. {INSTALL_HINT}.")
 
     def _browse_ffmpeg(self) -> None:
         chosen, _ = QFileDialog.getOpenFileName(self, "ffmpeg", "", "ffmpeg (ffmpeg.exe)")

@@ -41,6 +41,7 @@ from sdm.ui.settings_dialog import SettingsDialog, ask_video_terms
 from sdm.ui.setup_wizard import SetupWizard
 from sdm.ui.sidebar import DownloadFilter, Sidebar
 from sdm.ui.theme import apply_theme, colors_for
+from sdm.ui.tool_setup_dialog import ToolSetupDialog
 from sdm.ui.widgets import DetailsPanel, DownloadTable, ProgressDelegate
 
 # Kept for existing imports: the columns of the download list, left to right.
@@ -215,6 +216,10 @@ class MainWindow(QMainWindow):
             downloads_menu.addAction(action)
         tools_menu = self.menuBar().addMenu("&Tools")
         tools_menu.addAction(self.convert_action)
+        self.video_tools_action = tools_menu.addAction("Set up video &downloads…")
+        self.video_tools_action.triggered.connect(lambda: self.setup_video_tools())
+        self.update_tools_action = tools_menu.addAction("&Update video tools…")
+        self.update_tools_action.triggered.connect(lambda: self.setup_video_tools(update=True))
         tools_menu.addSeparator()
         tools_menu.addAction(self.settings_action)
         help_menu = self.menuBar().addMenu("&Help")
@@ -303,10 +308,12 @@ class MainWindow(QMainWindow):
         dialog = AddUrlDialog(
             default_folder=self._default_folder,
             previous_downloads=self.controller.previous_downloads,
-            video_enabled=self.controller.preferences.video_enabled,
+            video_enabled=True,  # M17: choosing a video sets up the tools if needed
             parent=self,
         )
         if dialog.exec() == QDialog.DialogCode.Accepted:
+            if dialog.video and not self._video_add_on_on():
+                return
             self.add_download(
                 dialog.url,
                 dialog.folder,
@@ -367,13 +374,31 @@ class MainWindow(QMainWindow):
         self._show_next_handoff()
 
     def _video_add_on_on(self) -> bool:
-        """True if video pages may be downloaded; asks (once) to turn the add-on on."""
+        """True if video pages may be downloaded. Without yt-dlp, offers the one-click setup
+        (M17), which shows the terms notice too; else asks (once) to turn the add-on on."""
         preferences = self.controller.preferences
-        if preferences.video_enabled:
+        if self.controller.ytdlp_missing():
+            if not self.setup_video_tools():
+                return False
+        elif preferences.video_enabled:
             return True
-        if not self.confirm_video_terms():
+        elif not self.confirm_video_terms():
             return False
+        preferences = self.controller.preferences
         self.controller.set_preferences(replace(preferences, video_enabled=True))
+        return True
+
+    def setup_video_tools(self, *, update: bool = False) -> bool:
+        """The one-click setup of yt-dlp, ffmpeg and Deno (M17); True once they're there.
+        Setting up turns video-page downloads on: its dialog shows the terms notice."""
+        dialog = ToolSetupDialog(
+            update=update, proxy=self.controller.preferences.proxy or None, parent=self
+        )
+        if dialog.exec() != QDialog.DialogCode.Accepted:
+            return False
+        preferences = self.controller.preferences
+        if not preferences.video_enabled:
+            self.controller.set_preferences(replace(preferences, video_enabled=True))
         return True
 
     def confirm_video_terms(self) -> bool:
@@ -574,6 +599,8 @@ class MainWindow(QMainWindow):
     def open_convert_dialog(self, source: Path | None = None) -> ConvertDialog:
         """The converter (M12a), non-blocking; returns it so tests can drive it."""
         found = find_ffmpeg(self.controller.preferences.ffmpeg_path)
+        if found is None and self.setup_video_tools():  # M17: one click instead of winget
+            found = find_ffmpeg(self.controller.preferences.ffmpeg_path)
         dialog = ConvertDialog(ffmpeg=[str(found)] if found else None, source=source, parent=self)
         dialog.show_requested.connect(reveal_in_explorer)
         self.convert_dialog = dialog

@@ -43,4 +43,4 @@ def test_youtube_without_a_javascript_runtime_says_to_install_deno():
         "ERROR: [youtube] abc: No supported JavaScript runtime could be found.",
         "WARNING: [youtube] abc: n challenge solving failed: Some formats may be missing",
     ):
-        assert "winget install DenoLand.Deno" in explain_failure([line])
+        assert "Tools > Set up video downloads" in explain_failure([line])

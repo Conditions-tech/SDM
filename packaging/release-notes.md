@@ -12,9 +12,9 @@
 3. Optional: in the extension's panel, tick **Show the SDM button on videos**.
 4. Firefox: from Firefox Add-ons (Firefox 128 or newer).
 
-Optional, for converting and video pages (both free; then restart SDM):
-`winget install Gyan.FFmpeg` and `winget install yt-dlp.yt-dlp`. Video pages are off until
-you turn them on in Tools > Settings > Media.
+Video pages and Convert: the first time you use them, SDM offers **Set up**. It fetches
+yt-dlp, ffmpeg and Deno (free, about 270 MB once) and checks each file. Later:
+Tools > Set up video downloads, or Tools > Update video tools.
 
 The zip also holds **sdm-chromium-<version>.zip** (the extension on its own) and
 **SHA256SUMS.txt** (the checksums of both files).

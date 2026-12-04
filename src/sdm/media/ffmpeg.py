@@ -9,7 +9,7 @@ from pathlib import Path
 
 from sdm.core.filenames import numbered_name
 
-INSTALL_HINT = "Install it for free with: winget install Gyan.FFmpeg"
+INSTALL_HINT = "Set it up with one click: Tools > Set up video downloads"
 
 
 @dataclass(frozen=True)
@@ -59,12 +59,21 @@ FORMATS: dict[str, OutputFormat] = {
 }
 
 
+def _own_tool(name: str, environ) -> Path | None:
+    local = environ.get("LOCALAPPDATA")
+    path = Path(local) / "SDM" / "tools" / name if local else None
+    return path if path is not None and path.is_file() else None
+
+
 def find_ffmpeg(configured: str = "", *, environ: dict[str, str] | None = None) -> Path | None:
     """ffmpeg.exe: the path set in Settings, else PATH, else where WinGet puts it."""
     if configured:
         path = Path(configured)
         return path if path.is_file() else None
     environ = os.environ if environ is None else environ
+    own = _own_tool("ffmpeg.exe", environ)  # set up by SDM (M17): kept up to date
+    if own:
+        return own
     found = shutil.which("ffmpeg", path=environ.get("PATH"))
     if found:
         return Path(found)

@@ -53,7 +53,7 @@ MAX_MESSAGE_LENGTH = 300
 AUDIO_EXTENSIONS = {"mp3": ".mp3", "m4a": ".m4a"}  # what an audio-only choice must end as
 NOT_CONVERTED_TEXT = (
     "The audio arrived but couldn't be turned into {kind}: yt-dlp needs ffmpeg for that. "
-    "Install it for free with winget install Gyan.FFmpeg, restart SDM, then press Retry "
+    "Use Tools > Set up video downloads, then press Retry "
     "(the audio isn't downloaded again)."
 )
 
@@ -70,6 +70,7 @@ class _Job:
     stopping: str | None = None  # "pause" or "cancel" once the user asked
     login_browser: str | None = None  # whose login yt-dlp may use (opt-in, M15)
     proxy: str | None = None  # the user's HTTP proxy (M16)
+    deno: Path | None = None  # the JavaScript runtime YouTube needs (M17)
 
 
 def remove_work_folder(work: Path, folder: Path) -> None:
@@ -121,12 +122,14 @@ class VideoRunner(QObject):
         policy: NetworkPolicy,
         login_browser: str | None = None,
         proxy: str | None = None,
+        deno: Path | None = None,
     ) -> None:
         """Start (or continue) a video download. `command` runs yt-dlp."""
         download_id = record.id
         work = work_folder(Path(record.folder), download_id)
-        self._jobs[download_id] = _Job(record, command, ffmpeg, work,
-                                       login_browser=login_browser, proxy=proxy)  # fmt: skip
+        self._jobs[download_id] = _Job(
+            record, command, ffmpeg, work, login_browser=login_browser, proxy=proxy, deno=deno
+        )
         self._deliver(Started(download_id))
         if record.video not in QUALITIES:
             self._fail(download_id, "This video download has no valid quality.")
@@ -191,7 +194,8 @@ class VideoRunner(QObject):
         process.setArguments(
             [*job.command[1:],
              *ytdlp_arguments(job.record.url, quality, job.work, ffmpeg=job.ffmpeg,
-                              login_browser=job.login_browser, proxy=job.proxy)]
+                              login_browser=job.login_browser, proxy=job.proxy,
+                              deno=job.deno)]
         )  # fmt: skip
         process.readyReadStandardOutput.connect(lambda: self._read(download_id))
         process.finished.connect(lambda code, status: self._finished(download_id, code, status))
