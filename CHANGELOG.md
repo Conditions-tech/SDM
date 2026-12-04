@@ -6,6 +6,8 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-12-04
+
 ### Added
 
 - **One-click setup for video downloads and Convert:** SDM now fetches yt-dlp, ffmpeg and
