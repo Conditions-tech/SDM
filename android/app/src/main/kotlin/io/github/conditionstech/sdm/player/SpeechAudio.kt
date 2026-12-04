@@ -199,3 +199,31 @@ class SpeechAudio(private val context: Context, private val chunkSeconds: Int = 
         }
     }
 }
+
+/** The phone's [SpeechEngine]: Android's decoders and whisper.cpp, one model loaded at a time. */
+class AndroidSpeechEngine(context: Context) : SpeechEngine {
+    private val audio = SpeechAudio(context.applicationContext)
+    private var loaded: Pair<String, Long>? = null
+    private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
+
+    override fun durationMs(uri: String): Long = audio.durationMs(Uri.parse(uri))
+
+    override fun decode(uri: String, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) =
+        audio.decode(Uri.parse(uri), isCancelled, onChunk)
+
+    override fun transcribe(model: java.io.File, samples: FloatArray, listener: WhisperListener): ByteArray? {
+        val handle = loaded?.takeIf { it.first == model.path }?.second ?: run {
+            release()
+            WhisperNative.load(model.path).also {
+                if (it == 0L) throw SubtitleException("SDM could not read the Whisper model. Delete it in Settings and try again.")
+                loaded = model.path to it
+            }
+        }
+        return WhisperNative.transcribe(handle, samples, threads, true, listener)
+    }
+
+    override fun release() {
+        loaded?.let { WhisperNative.free(it.second) }
+        loaded = null
+    }
+}

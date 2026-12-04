@@ -1,0 +1,134 @@
+package io.github.conditionstech.sdm.player
+
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.launch
+import kotlin.coroutines.cancellation.CancellationException
+
+/** One "make English subtitles" job (M18d-4), as the player and the notification show it. */
+data class SubtitleJob(
+    val key: String,
+    val title: String,
+    val model: WhisperModel,
+    val phase: Phase,
+    /** 0..1 of the current phase. */
+    val progress: Float = 0f,
+    val message: String? = null,
+    /** Language Whisper heard, e.g. "ko"; empty until the first piece is done. */
+    val language: String = "",
+    /** How many pieces have been saved: the player reloads its subtitles when this grows. */
+    val savedPieces: Int = 0,
+) {
+    enum class Phase { DOWNLOADING_MODEL, LISTENING, DONE, FAILED, CANCELLED }
+
+    val running: Boolean get() = phase == Phase.DOWNLOADING_MODEL || phase == Phase.LISTENING
+}
+
+/** What [SubtitleMaker] needs from the phone; the PC tests pass fakes. */
+interface SpeechEngine {
+    fun durationMs(uri: String): Long
+
+    /** Hands over the sound in pieces (16 kHz mono) with where each starts. */
+    fun decode(uri: String, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit)
+
+    /** One piece to text, or null if cancelled. Returns WhisperText's input. */
+    fun transcribe(model: java.io.File, samples: FloatArray, listener: WhisperListener): ByteArray?
+
+    fun release() {}
+}
+
+/**
+ * Makes English subtitles on the phone: downloads the model if needed, then listens to the video
+ * piece by piece. Whisper translates other languages to English as it goes. Subtitles are saved
+ * after every piece, so the start of a film can be watched while the rest is still being made.
+ * One job at a time.
+ */
+class SubtitleMaker(
+    private val models: WhisperModels,
+    private val store: SubtitleStore,
+    private val engine: SpeechEngine,
+    private val scope: CoroutineScope,
+) {
+    private val state = MutableStateFlow<SubtitleJob?>(null)
+    val job: StateFlow<SubtitleJob?> = state.asStateFlow()
+
+    @Volatile private var cancelled = false
+    private var worker: Job? = null
+
+    /** Starts unless a job is already running; false if one is. */
+    fun start(uri: String, key: String, title: String, model: WhisperModel): Boolean {
+        if (state.value?.running == true) return false
+        cancelled = false
+        state.value = SubtitleJob(key, title, model, SubtitleJob.Phase.DOWNLOADING_MODEL)
+        worker = scope.launch(Dispatchers.Default) { run(uri, key, model) }
+        return true
+    }
+
+    fun cancel() {
+        cancelled = true
+        worker?.cancel()
+    }
+
+    /** Hides a finished, failed or cancelled job. */
+    fun dismiss() {
+        if (state.value?.running == false) state.value = null
+    }
+
+    private fun update(change: (SubtitleJob) -> SubtitleJob) {
+        state.value = state.value?.let(change)
+    }
+
+    private suspend fun run(uri: String, key: String, model: WhisperModel) {
+        try {
+            if (!models.has(model)) {
+                models.install(model) { received, total ->
+                    val size = total ?: model.bytes
+                    update { it.copy(progress = (received.toFloat() / size).coerceIn(0f, 1f)) }
+                }
+            }
+            update { it.copy(phase = SubtitleJob.Phase.LISTENING, progress = 0f) }
+            val duration = engine.durationMs(uri).coerceAtLeast(1)
+            val cues = mutableListOf<Captions.Cue>()
+            engine.decode(uri, { cancelled }) { samples, startMs ->
+                val pieceMs = samples.size * 1000L / SpeechPcm.RATE
+                val listener = object : WhisperListener {
+                    override fun onProgress(percent: Int) {
+                        val done = startMs + pieceMs * percent / 100
+                        update { it.copy(progress = (done.toFloat() / duration).coerceIn(0f, 0.99f)) }
+                    }
+
+                    override fun isCancelled() = cancelled
+                }
+                val answer = engine.transcribe(models.file(model), samples, listener)
+                    ?: throw CancellationException("stopped")
+                val heard = WhisperText.parse(answer, offsetMs = startMs)
+                cues += heard.cues
+                val saved = cues.isNotEmpty() && store.save(key, cues) != null
+                update { job ->
+                    job.copy(language = job.language.ifEmpty { heard.language }, savedPieces = job.savedPieces + if (saved) 1 else 0)
+                }
+            }
+            update {
+                if (cues.isEmpty()) {
+                    it.copy(phase = SubtitleJob.Phase.FAILED, message = "Whisper heard no speech in this video.")
+                } else {
+                    it.copy(phase = SubtitleJob.Phase.DONE, progress = 1f, message = "${cues.size} subtitles made")
+                }
+            }
+        } catch (e: CancellationException) {
+            update { it.copy(phase = SubtitleJob.Phase.CANCELLED, message = "Stopped. Subtitles made so far are kept.") }
+        } catch (e: SubtitleException) {
+            update { it.copy(phase = SubtitleJob.Phase.FAILED, message = e.message) }
+        } catch (e: SpeechAudioException) {
+            update { it.copy(phase = SubtitleJob.Phase.FAILED, message = e.message) }
+        } catch (e: OutOfMemoryError) {
+            update { it.copy(phase = SubtitleJob.Phase.FAILED, message = "The phone ran out of memory. Try the Fast model.") }
+        } finally {
+            engine.release()
+        }
+    }
+}

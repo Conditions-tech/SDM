@@ -1,5 +1,12 @@
 package io.github.conditionstech.sdm.player
 
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.runtime.collectAsState
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
 import androidx.annotation.OptIn
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -51,6 +58,13 @@ class SubtitleActions(
     val search: suspend () -> List<SubtitleResult>,
     val fetch: suspend (SubtitleResult) -> Unit,
     val status: MutableState<String?>,
+    /** M18d: make English subtitles on the phone with Whisper. */
+    val make: (WhisperModel) -> Unit = {},
+    val cancelMake: () -> Unit = {},
+    val makeJob: StateFlow<SubtitleJob?> = MutableStateFlow(null),
+    val hasModel: (WhisperModel) -> Boolean = { false },
+    /** This video's key, to tell its own job from another video's. */
+    val key: String = "",
 )
 
 /** One subtitle track the player can show: inside the file, or SDM's saved English. */
@@ -70,7 +84,7 @@ private fun textTracks(tracks: Tracks): List<TextTrack> = tracks.groups
 
 /** The subtitle menu: tracks, Off, a file, online search, and moving SDM's saved subtitles in time. */
 @Composable
-fun SubtitleMenu(tracks: Tracks, player: Player, subtitles: SubtitleActions, onOnline: () -> Unit, onDismiss: () -> Unit) {
+fun SubtitleMenu(tracks: Tracks, player: Player, subtitles: SubtitleActions, onOnline: () -> Unit, onMake: () -> Unit = {}, onDismiss: () -> Unit) {
     val list = textTracks(tracks)
     val anySelected = list.any { it.selected }
     AlertDialog(
@@ -102,6 +116,7 @@ fun SubtitleMenu(tracks: Tracks, player: Player, subtitles: SubtitleActions, onO
                 }
                 HorizontalDivider(Modifier.padding(vertical = 8.dp))
                 MenuRow("Find English subtitles online") { onOnline() }
+                MenuRow("Make English subtitles on this phone") { onMake() }
                 MenuRow("Load a subtitle file (.srt, .vtt)") { subtitles.pickFile(); onDismiss() }
                 if (subtitles.hasSaved()) {
                     HorizontalDivider(Modifier.padding(vertical = 8.dp))
@@ -196,3 +211,85 @@ fun OnlineSubtitlesDialog(subtitles: SubtitleActions, onDismiss: () -> Unit) {
         confirmButton = { TextButton(enabled = !busy, onClick = onDismiss) { Text("Close") } },
     )
 }
+
+/**
+ * M18d: Whisper listens to the video on the phone and writes English subtitles, translating
+ * other languages as it goes. The sound never leaves the phone; only the model is downloaded.
+ */
+@Composable
+fun MakeSubtitlesDialog(subtitles: SubtitleActions, onDismiss: () -> Unit) {
+    val job by subtitles.makeJob.collectAsState()
+    val mine = job?.takeIf { it.key == subtitles.key }
+    val busyElsewhere = job?.running == true && mine == null
+    var model by remember { mutableStateOf(WhisperModel.ALL.firstOrNull(subtitles.hasModel) ?: WhisperModel.BASE) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Make English subtitles") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                when {
+                    mine?.running == true -> {
+                        Text(
+                            if (mine.phase == SubtitleJob.Phase.DOWNLOADING_MODEL) "Downloading the ${mine.model.label.lowercase()} model…"
+                            else "Listening" + (languageName(mine.language)?.let { " ($it)" } ?: "") + "…",
+                            style = MaterialTheme.typography.bodyLarge,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        LinearProgressIndicator(progress = { mine.progress }, modifier = Modifier.fillMaxWidth())
+                        Spacer(Modifier.height(8.dp))
+                        Text("${(mine.progress * 100).toInt()}%", style = MaterialTheme.typography.labelLarge, color = SdmColors.Muted)
+                        Spacer(Modifier.height(12.dp))
+                        Text(
+                            "You can close this and keep watching: subtitles appear as they are made. It goes on in the background.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SdmColors.Muted,
+                        )
+                    }
+                    mine != null -> {
+                        Text(mine.message ?: "", style = MaterialTheme.typography.bodyLarge)
+                    }
+                    busyElsewhere -> Text("SDM is already making subtitles for \u201c${job!!.title}\u201d. One video at a time.")
+                    else -> {
+                        Text(
+                            "Whisper listens to this video on your phone and writes English subtitles. Other languages are translated to English. The sound never leaves your phone.",
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Spacer(Modifier.height(12.dp))
+                        WhisperModel.ALL.forEach { option ->
+                            Row(
+                                Modifier.fillMaxWidth().clickable { model = option }.padding(vertical = 6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                RadioButton(selected = model == option, onClick = { model = option })
+                                Column {
+                                    Text(option.label + if (subtitles.hasModel(option)) " (downloaded)" else "", style = MaterialTheme.typography.bodyLarge)
+                                    Text(option.detail, style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
+                                }
+                            }
+                        }
+                        Spacer(Modifier.height(8.dp))
+                        Text(
+                            "Made subtitles replace this video's saved subtitles. Machine-made: songs, noise and people talking at once can confuse it.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = SdmColors.Muted,
+                        )
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            when {
+                mine?.running == true -> TextButton(onClick = subtitles.cancelMake) { Text("Stop") }
+                mine == null && !busyElsewhere -> TextButton(onClick = { subtitles.make(model) }) {
+                    Text(if (subtitles.hasModel(model)) "Start" else "Download and start")
+                }
+                else -> {}
+            }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
+}
+
+private fun languageName(code: String): String? =
+    code.takeIf { it.isNotBlank() }?.let { Locale.forLanguageTag(it).getDisplayLanguage(Locale.ENGLISH).ifBlank { null } }
+

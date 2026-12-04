@@ -572,6 +572,8 @@ private fun SettingsDialog(preferences: Preferences, library: MediaStoreLibrary,
                 Spacer(Modifier.height(16.dp))
                 MediaFilterSettings(preferences, library)
                 Spacer(Modifier.height(16.dp))
+                WhisperSettings()
+                Spacer(Modifier.height(16.dp))
                 OpenSubtitlesSettings(preferences)
             }
         },
@@ -801,6 +803,34 @@ private fun FolderChooser(folders: List<Pair<String, Int>>, hidden: Set<String>,
                     }
                 }
             }
+        }
+    }
+}
+
+/** M18d: the downloaded Whisper models, each with Delete (they are 60 and 190 MB). */
+@Composable
+private fun WhisperSettings() {
+    val app = LocalContext.current.applicationContext as SdmApplication
+    var installed by remember { mutableStateOf(app.whisperModels.installed()) }
+    val job by app.subtitleMaker.job.collectAsState()
+    Text("Subtitles made on this phone (Whisper)", style = MaterialTheme.typography.titleMedium)
+    if (installed.isEmpty()) {
+        Text(
+            "No model downloaded. In the video player, Subtitles, “Make English subtitles on this phone” downloads one when you first use it.",
+            style = MaterialTheme.typography.bodySmall,
+            color = SdmColors.Muted,
+        )
+    }
+    installed.forEach { model ->
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) {
+                Text("${model.label} model", style = MaterialTheme.typography.bodyLarge)
+                Text(MediaFilter.sizeLabel((model.bytes / 1024).toInt()), style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
+            }
+            TextButton(
+                enabled = job?.running != true,
+                onClick = { app.whisperModels.delete(model); installed = app.whisperModels.installed() },
+            ) { Text("Delete") }
         }
     }
 }

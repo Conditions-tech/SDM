@@ -40,12 +40,15 @@ class DownloadService : Service() {
         startInForeground(Notifications.progress(this, app.downloads.items.value, app.conversions.items.value))
         scope.launch {
             // Downloads and conversions both keep SDM running.
-            combine(app.downloads.items, app.conversions.items) { items, conversions -> items to conversions }
-                .collect { (items, conversions) ->
+            // M18d: making subtitles keeps SDM running too.
+            combine(app.downloads.items, app.conversions.items, app.subtitleMaker.job) { items, conversions, job -> Triple(items, conversions, job) }
+                .collect { (items, conversions, job) ->
                     val converting = conversions.any { it.state == ConversionState.RUNNING }
-                    if (items.none { it.active } && !converting) {
+                    if (items.none { it.active } && !converting && job?.running != true) {
                         stopForeground(STOP_FOREGROUND_REMOVE)
                         stopSelf()
+                    } else if (job?.running == true && items.none { it.active } && !converting) {
+                        Notifications.show(this@DownloadService, Notifications.PROGRESS_ID, Notifications.subtitles(this@DownloadService, job))
                     } else {
                         Notifications.show(
                             this@DownloadService,
@@ -72,6 +75,7 @@ class DownloadService : Service() {
         val app = application as SdmApplication
         app.downloads.items.value.filter { it.active }.forEach { app.downloads.pause(it.id) }
         app.conversions.items.value.filter { it.state == ConversionState.RUNNING }.forEach { app.conversions.cancel(it.id) }
+        app.subtitleMaker.cancel()
         stopSelf()
     }
 
@@ -104,6 +108,21 @@ object Notifications {
             NotificationChannel(FINISHED_CHANNEL, "Finished downloads", NotificationManager.IMPORTANCE_DEFAULT),
         )
     }
+
+    /** M18d: "Making English subtitles", with the share done. */
+    fun subtitles(context: Context, job: io.github.conditionstech.sdm.player.SubtitleJob): Notification =
+        NotificationCompat.Builder(context, PROGRESS_CHANNEL)
+            .setSmallIcon(R.drawable.ic_stat_sdm)
+            .setContentTitle(
+                if (job.phase == io.github.conditionstech.sdm.player.SubtitleJob.Phase.DOWNLOADING_MODEL) "Downloading the Whisper model"
+                else "Making English subtitles",
+            )
+            .setContentText("${job.title} · ${(job.progress * 100).toInt()}%")
+            .setOngoing(true)
+            .setOnlyAlertOnce(true)
+            .setContentIntent(openApp(context))
+            .setProgress(1000, (job.progress * 1000).toInt(), false)
+            .build()
 
     fun progress(context: Context, items: List<DownloadItem>, conversions: List<Conversion> = emptyList()): Notification {
         val converting = conversions.filter { it.state == ConversionState.RUNNING }

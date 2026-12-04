@@ -1,5 +1,8 @@
 package io.github.conditionstech.sdm.player
 
+import io.github.conditionstech.sdm.DownloadService
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import java.nio.ByteBuffer
 import java.io.FileInputStream
 import java.io.File
@@ -135,6 +138,13 @@ class VideoPlayerActivity : ComponentActivity() {
         savedPosition()?.let { player.seekTo(it) }
         player.prepare()
         player.play()
+        // M18d: show subtitles made on the phone as each piece is saved.
+        lifecycleScope.launch {
+            app.subtitleMaker.job
+                .map { job -> job?.takeIf { it.key == subtitleKey }?.savedPieces ?: 0 }
+                .distinctUntilChanged()
+                .collect { pieces -> if (pieces > 0) reload() }
+        }
         setContent {
             SdmTheme {
                 VideoScreen(
@@ -150,6 +160,13 @@ class VideoPlayerActivity : ComponentActivity() {
                         search = ::searchOnline,
                         fetch = ::fetchOnline,
                         status = subtitleStatus,
+                        make = { model ->
+                            if (app.subtitleMaker.start(videoUri.toString(), subtitleKey, title, model)) DownloadService.start(this)
+                        },
+                        cancelMake = { app.subtitleMaker.cancel() },
+                        makeJob = app.subtitleMaker.job,
+                        hasModel = { app.whisperModels.has(it) },
+                        key = subtitleKey,
                     ),
                     setBrightness = { level ->
                         window.attributes = window.attributes.apply { screenBrightness = level }
@@ -334,6 +351,7 @@ private fun VideoScreen(
     var tracks by remember { mutableStateOf(player.currentTracks) }
     var showSubtitleMenu by remember { mutableStateOf(false) }
     var showOnline by remember { mutableStateOf(false) }
+    var showMake by remember { mutableStateOf(false) }
     val subtitleStatus by subtitles.status
 
     DisposableEffect(player) {
@@ -531,10 +549,12 @@ private fun VideoScreen(
             player = player,
             subtitles = subtitles,
             onOnline = { showSubtitleMenu = false; showOnline = true },
+            onMake = { showSubtitleMenu = false; showMake = true },
             onDismiss = { showSubtitleMenu = false },
         )
     }
     if (showOnline) OnlineSubtitlesDialog(subtitles) { showOnline = false }
+    if (showMake) MakeSubtitlesDialog(subtitles) { showMake = false }
 }
 
 @Composable

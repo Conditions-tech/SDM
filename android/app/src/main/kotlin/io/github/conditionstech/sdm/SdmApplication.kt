@@ -1,5 +1,11 @@
 package io.github.conditionstech.sdm
 
+import io.github.conditionstech.sdm.engine.SdmException
+import io.github.conditionstech.sdm.engine.DownloadListener
+import io.github.conditionstech.sdm.player.SubtitleException
+import io.github.conditionstech.sdm.player.AndroidSpeechEngine
+import io.github.conditionstech.sdm.player.SubtitleMaker
+import io.github.conditionstech.sdm.player.WhisperModels
 import android.app.Application
 import android.content.ContentUris
 import android.net.Uri
@@ -45,6 +51,11 @@ class SdmApplication : Application() {
     lateinit var downloader: HttpDownloader
         private set
 
+    lateinit var whisperModels: WhisperModels
+        private set
+    lateinit var subtitleMaker: SubtitleMaker
+        private set
+
     /** For SDM's small web requests (subtitle searches): the same network policy as downloads. */
     val httpClient by lazy { policyClient() }
 
@@ -70,6 +81,17 @@ class SdmApplication : Application() {
         subtitles = SubtitleStore(File(filesDir, "subtitles"))
         downloader = HttpDownloader(settings = DownloadSettings(userAgent = "SDM/${BuildConfig.VERSION_NAME} (Android)"))
         val work = File(getExternalFilesDir(null) ?: filesDir, "partial").apply { mkdirs() }
+        // M18d: Whisper models are fetched by SDM's own downloader (network policy), on request.
+        whisperModels = WhisperModels(File(filesDir, "whisper")) { url, into, onProgress ->
+            try {
+                downloader.download(url, into, object : DownloadListener {
+                    override fun onProgress(receivedBytes: Long, totalBytes: Long?) = onProgress(receivedBytes, totalBytes)
+                }).file
+            } catch (e: SdmException) {
+                throw SubtitleException(e.message ?: "The model could not be downloaded.")
+            }
+        }
+        subtitleMaker = SubtitleMaker(whisperModels, subtitles, AndroidSpeechEngine(this), CoroutineScope(SupervisorJob() + Dispatchers.Default))
         downloads = Downloads(
             store = SqliteHistory(this),
             publisher = MediaStorePublisher(this),
