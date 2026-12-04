@@ -133,9 +133,18 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
                         color = SdmColors.Muted,
                         modifier = Modifier.weight(1f),
                     )
+                    if (shown.lyrics.synced) {
+                        listOf(-500L to "−0.5 s", 500L to "+0.5 s").forEach { (ms, label) ->
+                            TextButton(onClick = {
+                                val moved = shown.lyrics.shifted(ms)
+                                app.lyrics.save(key, moved)
+                                state = LyricsState.Found(moved)
+                            }) { Text(label, style = MaterialTheme.typography.labelSmall) }
+                        }
+                    }
                     if (writing?.running != true) {
                         TextButton(onClick = { app.lyrics.delete(key); state = LyricsState.Missing("Lyrics deleted.") }) {
-                            Text("Wrong? Delete", style = MaterialTheme.typography.labelSmall)
+                            Text("Delete", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }

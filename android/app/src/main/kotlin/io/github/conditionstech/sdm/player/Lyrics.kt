@@ -20,6 +20,9 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val source: String
         return found
     }
 
+    /** Every line [ms] later (negative: earlier), for lyrics made for a shorter version. */
+    fun shifted(ms: Long): Lyrics = copy(lines = lines.map { it.copy(timeMs = (it.timeMs + ms).coerceAtLeast(0)) })
+
     /** As an LRC file ("[01:02.30]words"), or plain lines. */
     fun toLrc(): String = lines.joinToString("\n") { line ->
         if (synced) "[%02d:%02d.%02d]%s".format(line.timeMs / 60_000, line.timeMs / 1000 % 60, line.timeMs % 1000 / 10, line.text) else line.text

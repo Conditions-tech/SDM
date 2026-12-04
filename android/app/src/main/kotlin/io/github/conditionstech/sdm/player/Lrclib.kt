@@ -31,21 +31,43 @@ class Lrclib(
             val exact = base.newBuilder().addPathSegment("get")
                 .addQueryParameter("track_name", name)
                 .addQueryParameter("artist_name", knownArtist)
-                .apply { if (album.isNotBlank() && album != "Unknown album") addQueryParameter("album_name", album) }
+                .apply { if (album.isNotBlank() && album != "Unknown album" && album != "SDM") addQueryParameter("album_name", album) }
                 .addQueryParameter("duration", seconds.toString())
                 .build()
             get(exact)?.let { body -> runCatching { JSONObject(body) }.getOrNull()?.let(::lyricsOf)?.let { return@withContext it } }
         }
-        val search = base.newBuilder().addPathSegment("search")
-            .addQueryParameter("track_name", name)
-            .apply { if (knownArtist != null) addQueryParameter("artist_name", knownArtist) }
-            .build()
-        val body = get(search) ?: return@withContext null
+        search(base.newBuilder().addPathSegment("search").addQueryParameter("track_name", name)
+            .apply { if (knownArtist != null) addQueryParameter("artist_name", knownArtist) }.build(), seconds, 4, null)
+            ?.let { return@withContext it }
+        // A downloaded video's title ("Song _ Show _ Singer x Singer"): free-text search with the
+        // song's name and its last part, then the name alone. Only results whose song name is in
+        // the title count; the length may differ more (videos have intros), so the closest wins.
+        val parts = name.split(Regex("""\s+[_|\-–—]\s+""")).map { it.trim() }.filter { it.isNotEmpty() }
+        val words = words(name + " " + (knownArtist ?: ""))
+        val queries = listOfNotNull(if (parts.size > 1) parts.first() + " " + parts.last() else null, parts.firstOrNull()).distinct()
+        for (query in queries) {
+            search(base.newBuilder().addPathSegment("search").addQueryParameter("q", query).build(), seconds, 30, words)
+                ?.let { return@withContext it }
+        }
+        null
+    }
+
+    /** The best result of one search: synced first, then the closest length. */
+    private fun search(url: HttpUrl, seconds: Long, slack: Int, titleWords: Set<String>?): Lyrics? {
+        val body = get(url) ?: return null
         val results = try { JSONArray(body) } catch (e: JSONException) { throw SubtitleException("LRCLIB sent an answer SDM could not read.") }
         val candidates = (0 until minOf(results.length(), 20)).mapNotNull { results.optJSONObject(it) }
-            .filter { seconds <= 0 || kotlin.math.abs(it.optDouble("duration", 0.0) - seconds) <= 4 }
-        (candidates.firstOrNull { it.optString("syncedLyrics").isNotBlank() } ?: candidates.firstOrNull())?.let(::lyricsOf)
+            .filter { seconds <= 0 || kotlin.math.abs(it.optDouble("duration", 0.0) - seconds) <= slack }
+            .filter { titleWords == null || titleWords.containsAll(words(it.optString("trackName"))) }
+            .sortedWith(
+                compareBy<JSONObject>({ it.isNull("syncedLyrics") || it.optString("syncedLyrics").isBlank() })
+                    .thenBy { kotlin.math.abs(it.optDouble("duration", 0.0) - seconds) },
+            )
+        return candidates.firstNotNullOfOrNull(::lyricsOf)
     }
+
+    private fun words(text: String): Set<String> =
+        text.lowercase().split(Regex("""[^\p{L}\p{N}]+""")).filter { it.isNotEmpty() }.toSet()
 
     private fun lyricsOf(json: JSONObject): Lyrics? {
         if (json.optBoolean("instrumental")) return null

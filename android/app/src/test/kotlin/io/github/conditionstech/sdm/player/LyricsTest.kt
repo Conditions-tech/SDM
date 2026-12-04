@@ -122,9 +122,22 @@ class LyricsTest {
     }
 
     @Test
+    fun aVideoTitleIsSearchedByItsPartsAndAnIntroIsAllowed() = runBlocking {
+        reply(200, "[]") // track_name search: the whole title matches nothing
+        reply(200, """[{"trackName":"Other song","duration":235,"syncedLyrics":"[00:01.00]No"},
+            {"trackName":"Rangeen","duration":221,"syncedLyrics":"[00:10.00]Yes"},{"trackName":"Rangeen","duration":300,"syncedLyrics":"[00:01.00]Too long"}]""")
+        val lyrics = lrclib().find("Rangeen _ Coke Studio Nu.WAV _ Hasan Raheem x Izzchughtai x Umair", "<unknown>", "SDM", 235_102)!!
+        assertEquals("/api/search?track_name=Rangeen%20_%20Coke%20Studio%20Nu.WAV%20_%20Hasan%20Raheem%20x%20Izzchughtai%20x%20Umair", server.takeRequest().target)
+        assertEquals("/api/search?q=Rangeen%20Hasan%20Raheem%20x%20Izzchughtai%20x%20Umair", server.takeRequest().target)
+        assertEquals("Yes", lyrics.lines.single().text)
+        assertEquals(listOf(9_500L), lyrics.shifted(-500).lines.map { it.timeMs })
+    }
+
+    @Test
     fun lrclibNothingOrInstrumentalIsNull() = runBlocking {
         reply(200, """{"instrumental":true,"plainLyrics":null,"syncedLyrics":null}""")
         reply(200, "[]")
+        reply(200, "[]") // the free-text search
         assertNull(lrclib().find("Tune", "Band", "", 100_000))
         try {
             reply(500, "oops")
