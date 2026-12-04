@@ -177,17 +177,17 @@ fun MovingGlow(modifier: Modifier = Modifier) {
     val background = SdmColors.Background
     val motion = rememberInfiniteTransition(label = "glow")
     fun drift(ms: Int) = infiniteRepeatable<Float>(tween(ms, easing = LinearEasing), RepeatMode.Reverse)
-    val a by motion.animateFloat(0f, 1f, drift(13_000), label = "a")
-    val b by motion.animateFloat(0f, 1f, drift(17_000), label = "b")
-    val c by motion.animateFloat(0f, 1f, drift(21_000), label = "c")
+    val a by motion.animateFloat(0f, 1f, drift(6_000), label = "a")
+    val b by motion.animateFloat(0f, 1f, drift(8_000), label = "b")
+    val c by motion.animateFloat(0f, 1f, drift(11_000), label = "c")
     Canvas(modifier) {
         val w = size.width
         val h = size.height
         fun blob(color: Color, x: Float, y: Float, r: Float) =
             drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(x, y), r), r, Offset(x, y))
-        blob(colors[0], w * (0.15f + 0.5f * a), h * (0.55f - 0.25f * c), w * 0.75f)
-        blob(colors[1], w * (0.95f - 0.6f * b), h * (0.25f + 0.3f * a), w * 0.65f)
-        blob(colors[2], w * (0.4f + 0.4f * c), h * (0.15f + 0.35f * b), w * 0.55f)
+        blob(colors[0], w * (0.05f + 0.8f * a), h * (0.7f - 0.5f * c), w * 0.8f)
+        blob(colors[1], w * (1.0f - 0.9f * b), h * (0.15f + 0.5f * a), w * 0.7f)
+        blob(colors[2], w * (0.2f + 0.7f * c), h * (0.05f + 0.6f * b), w * 0.6f)
         drawRect(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), startY = h * 0.45f, endY = h))
     }
 }

@@ -5,6 +5,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -125,7 +126,11 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
                 TextButton(onClick = { state = LyricsState.Looking; reload++ }) { Text("Search again") }
             }
             is LyricsState.Found -> {
-                LyricsLines(shown.lyrics, positionMs, onSeek, Modifier.weight(1f))
+                LyricsLines(shown.lyrics, positionMs, onSeek, onEdit = { index, text ->
+                    val fixed = shown.lyrics.copy(lines = shown.lyrics.lines.toMutableList().also { it[index] = it[index].copy(text = text) })
+                    app.lyrics.save(key, fixed)
+                    state = LyricsState.Found(fixed)
+                }, Modifier.weight(1f))
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(
                         "Lyrics: ${shown.lyrics.source}" + if (!shown.lyrics.synced) " · not timed" else "",
@@ -192,8 +197,19 @@ private suspend fun findLyrics(app: SdmApplication, key: String, now: NowPlaying
 }
 
 @Composable
-private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier) {
+private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit, onEdit: (Int, String) -> Unit, modifier: Modifier) {
     val list = rememberLazyListState()
+    var editing by remember { mutableStateOf<Int?>(null) }
+    editing?.let { index ->
+        var text by remember(index) { mutableStateOf(lyrics.lines[index].text) }
+        AlertDialog(
+            onDismissRequest = { editing = null },
+            title = { Text("Fix this line") },
+            text = { androidx.compose.material3.OutlinedTextField(text, { text = it.take(300) }, modifier = Modifier.fillMaxWidth()) },
+            confirmButton = { TextButton(onClick = { onEdit(index, text.trim()); editing = null }) { Text("Save") } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } },
+        )
+    }
     val current = lyrics.currentIndex(positionMs)
     LaunchedEffect(current) {
         if (current >= 0) list.animateScrollToItem((current - 2).coerceAtLeast(0))
@@ -216,7 +232,7 @@ private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
                 fontWeight = if (now) FontWeight.Bold else FontWeight.SemiBold,
                 color = color,
                 modifier = Modifier.fillMaxWidth()
-                    .let { if (lyrics.synced) it.clickable { onSeek(line.timeMs) } else it }
+                    .combinedClickable(onClick = { if (lyrics.synced) onSeek(line.timeMs) }, onLongClick = { editing = index })
                     .padding(vertical = if (lyrics.synced) 10.dp else 4.dp),
             )
         }

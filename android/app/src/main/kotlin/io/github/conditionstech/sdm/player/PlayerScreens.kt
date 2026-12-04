@@ -160,6 +160,7 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
                 Brush.verticalGradient(listOf(Color.Transparent, SdmColors.Background.copy(alpha = 0.6f), SdmColors.Background)),
             ),
         )
+        if (showLyrics) io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize().alpha(0.8f))
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_chevron_down), "Close") }
