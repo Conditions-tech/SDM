@@ -1,5 +1,6 @@
 package io.github.conditionstech.sdm
 
+import io.github.conditionstech.sdm.library.MediaKind
 import io.github.conditionstech.sdm.library.MediaStoreLibrary
 import io.github.conditionstech.sdm.library.MediaFilter
 import io.github.conditionstech.sdm.library.MediaLibrary
@@ -733,6 +734,14 @@ private fun MediaFilterSettings(preferences: Preferences, library: MediaStoreLib
         Text("\u203A", style = MaterialTheme.typography.headlineSmall, color = SdmColors.Muted)
     }
     if (choosingFolders) {
+        // The lists load when Music or Videos is first opened; Settings may come first. Without
+        // access SDM sees only its own files, so the chooser asks for it (once, like the tabs).
+        val missing = MediaKind.entries.filter { library.access(it) == MediaStoreLibrary.Access.OWN_FILES }
+        val ask = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { library.refresh() }
+        LaunchedEffect(Unit) {
+            library.refresh()
+            if (missing.isNotEmpty()) ask.launch(missing.flatMap { library.permissionsFor(it).toList() }.toTypedArray())
+        }
         val songs by library.songs.collectAsState()
         val videos by library.videos.collectAsState()
         FolderChooser(MediaFilter.folders(songs + videos), filter.hiddenFolders, onDismiss = { choosingFolders = false }) { hidden ->
@@ -767,7 +776,7 @@ private fun FolderChooser(folders: List<Pair<String, Int>>, hidden: Set<String>,
                     TextButton(onClick = { onDone(hiding.intersect(folders.map { it.first }.toSet())) }) { Text("Done") }
                 }
                 if (folders.isEmpty()) {
-                    Text("No music or videos found yet.", Modifier.padding(24.dp), color = SdmColors.Muted)
+                    Text("No music or videos found. If SDM may not see your media, allow it in Android's settings for SDM (Permissions, Music and audio, Photos and videos).", Modifier.padding(24.dp), color = SdmColors.Muted)
                 }
                 LazyColumn {
                     itemsIndexed(folders) { index, (folder, count) ->
