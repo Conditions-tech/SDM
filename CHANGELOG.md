@@ -6,6 +6,12 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+### Added
+
+- **Animations:** progress bars glide instead of jumping; a new download glows blue, a
+  finished one green and a failed one red for a moment; the details panel fades in on a new
+  selection. Settings > General can turn them off.
+
 ## [1.4.0] - 2026-12-04
 
 ### Added

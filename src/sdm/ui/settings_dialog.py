@@ -79,6 +79,9 @@ class SettingsDialog(QDialog):
         general_form.addRow("Default download folder:", folder_row)
         general_form.addRow(self.remember_check)
         general_form.addRow("Appearance:", self.theme_box)
+        self.animations_check = QCheckBox("Animations (gliding progress bars, glowing rows)")
+        self.animations_check.setChecked(preferences.animations)
+        general_form.addRow(self.animations_check)
 
         # Connections
         self.connections_spin = QSpinBox()
@@ -221,6 +224,7 @@ class SettingsDialog(QDialog):
             notify=self.notify_check.isChecked(),
             keep_in_tray=self.tray_check.isChecked(),
             theme=self.theme_box.currentData(),
+            animations=self.animations_check.isChecked(),
             ffmpeg_path=self.ffmpeg_edit.text().strip(),
             video_enabled=self.video_check.isChecked(),
             ytdlp_path=self.ytdlp_edit.text().strip(),
