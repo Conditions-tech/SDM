@@ -74,4 +74,50 @@ class WhisperDeviceTest {
         assertEquals(0L, WhisperNative.load(fake.path))
         fake.delete()
     }
+
+    private fun asset(name: String): android.net.Uri {
+        val context = InstrumentationRegistry.getInstrumentation()
+        val file = File(context.targetContext.cacheDir, name)
+        context.context.assets.open(name).use { input -> file.outputStream().use { input.copyTo(it) } }
+        return android.net.Uri.fromFile(file)
+    }
+
+    @Test
+    fun aVideosSoundComesOutAtSixteenKilohertzInPieces() {
+        val audio = SpeechAudio(InstrumentationRegistry.getInstrumentation().targetContext, chunkSeconds = 1)
+        val uri = asset("h264_aac.mp4")
+        val pieces = mutableListOf<Pair<Int, Long>>()
+        audio.decode(uri, { false }) { samples, startMs -> pieces += samples.size to startMs }
+        val totalMs = pieces.sumOf { it.first } * 1000L / SpeechPcm.RATE
+        val expectedMs = audio.durationMs(uri)
+        assertTrue("$totalMs vs $expectedMs", kotlin.math.abs(totalMs - expectedMs) < 200)
+        assertTrue(pieces.size >= 2)
+        assertEquals(0L, pieces.first().second)
+        assertTrue(pieces.zipWithNext().all { (a, b) -> b.second > a.second })
+    }
+
+    @Test
+    fun aVideoWithoutSoundSaysSo() {
+        val audio = SpeechAudio(InstrumentationRegistry.getInstrumentation().targetContext)
+        val error = org.junit.Assert.assertThrows(SpeechAudioException::class.java) {
+            audio.decode(asset("video_only.mp4"), { false }) { _, _ -> }
+        }
+        assertEquals("This video has no sound to listen to.", error.message)
+    }
+
+    @Test
+    fun theWholePathFromAFileToText() {
+        val model = File(files, "ggml-base-q5_1.bin")
+        val wav = File(files, "jfk.wav")
+        assumeTrue(model.isFile && wav.isFile)
+        val chunks = mutableListOf<FloatArray>()
+        SpeechAudio(InstrumentationRegistry.getInstrumentation().targetContext).decode(android.net.Uri.fromFile(wav), { false }) { s, _ -> chunks += s }
+        val handle = WhisperNative.load(model.path)
+        try {
+            val text = WhisperText.parse(WhisperNative.transcribe(handle, chunks.single(), 4, true, Listener())!!).cues.joinToString(" ") { it.text }
+            assertTrue(text, "your country" in text.lowercase())
+        } finally {
+            WhisperNative.free(handle)
+        }
+    }
 }
