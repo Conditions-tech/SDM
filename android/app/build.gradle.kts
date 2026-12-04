@@ -84,7 +84,7 @@ chaquopy {
         // (uv python install 3.13); otherwise Chaquopy looks for `py -3.13`.
         System.getenv("SDM_BUILD_PYTHON")?.let { buildPython(it) }
         pip {
-            install("yt-dlp==2026.10.26") // pinned: an update is a new SDM release
+            install("yt-dlp==2026.11.23") // pinned: an update is a new SDM release
             install("lameenc==1.7.0")
         }
     }
