@@ -78,6 +78,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.SegmentedButton
 import androidx.compose.material3.Switch
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
@@ -580,10 +581,17 @@ private fun SettingsDialog(preferences: Preferences, library: MediaStoreLibrary,
                     preferences::changeSaveSubtitles,
                 )
                 Spacer(Modifier.height(16.dp))
-                Text("Look", style = MaterialTheme.typography.titleSmall)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    io.github.conditionstech.sdm.ui.ThemeMode.entries.forEach { mode ->
-                        FilterChip(selected = preferences.theme == mode, onClick = { preferences.changeTheme(mode) }, label = { Text(mode.label) })
+                Text("Look", style = MaterialTheme.typography.titleMedium, color = SdmColors.Sky)
+                Spacer(Modifier.height(8.dp))
+                androidx.compose.material3.SingleChoiceSegmentedButtonRow(Modifier.fillMaxWidth()) {
+                    val modes = io.github.conditionstech.sdm.ui.ThemeMode.entries
+                    modes.forEachIndexed { index, mode ->
+                        SegmentedButton(
+                            selected = preferences.theme == mode,
+                            onClick = { preferences.changeTheme(mode) },
+                            shape = androidx.compose.material3.SegmentedButtonDefaults.itemShape(index, modes.size),
+                            icon = {},
+                        ) { Text(mode.label, maxLines = 1) }
                     }
                 }
                 Spacer(Modifier.height(16.dp))

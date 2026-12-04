@@ -53,7 +53,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 /** Light, dark, or as the phone is set (Settings). */
-enum class ThemeMode(val label: String) { SYSTEM("As the phone"), LIGHT("Light"), DARK("Dark") }
+enum class ThemeMode(val label: String) { SYSTEM("Auto"), LIGHT("Light"), DARK("Dark") }
 
 /** One set of SDM's colours. */
 class SdmPalette(
