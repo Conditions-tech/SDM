@@ -227,7 +227,7 @@ private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
                 label = "line",
             )
             Text(
-                Romanize.toLatin(line.text).ifEmpty { "♪" }, // in English letters (owner: Banglish)
+                Romanize.toLatin(line.text).ifEmpty { "♪" }, // Hindi in English letters (owner)
                 style = if (lyrics.synced) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
                 fontWeight = if (now) FontWeight.Bold else FontWeight.SemiBold,
                 color = color,
