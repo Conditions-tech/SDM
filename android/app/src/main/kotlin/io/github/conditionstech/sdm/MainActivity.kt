@@ -158,7 +158,7 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxWidth().height(300.dp))
+            io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxWidth().height(340.dp), beat = io.github.conditionstech.sdm.player.rememberBeat(app.musicPlayer))
             when (tab) {
                 0 -> HomeScreen(app.downloads, app.conversions, app.preferences, app.library, shared, onSharedHandled)
                 1 -> TabPage("Music") { MusicScreen(app.library, app.playlists, filter = app.preferences.mediaFilter) { songs, song -> app.musicPlayer.play(songs, song) } }

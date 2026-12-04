@@ -160,7 +160,7 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
                 Brush.verticalGradient(listOf(Color.Transparent, SdmColors.Background.copy(alpha = 0.6f), SdmColors.Background)),
             ),
         )
-        if (showLyrics) io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize().alpha(0.8f))
+        io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize().alpha(if (showLyrics) 0.85f else 0.55f), beat = rememberBeat(player))
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_chevron_down), "Close") }
@@ -394,4 +394,28 @@ private fun SleepTimerDialog(timer: SleepTimer, state: SleepState, onDismiss: ()
         },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
+}
+
+/**
+ * The music's loudness right now (0..1), smoothed: rises fast on a beat, falls slowly. 0 while
+ * paused or for songs [Loudness] can't measure.
+ */
+@Composable
+fun rememberBeat(player: MusicPlayer): Float {
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val now by player.nowPlaying.collectAsState()
+    val levels by androidx.compose.runtime.produceState<FloatArray?>(null, now.uri) {
+        value = now.uri?.let { uri -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Loudness.of(context, uri) } }
+    }
+    var beat by remember { mutableFloatStateOf(0f) }
+    LaunchedEffect(levels, now.isPlaying) {
+        val loud = levels
+        while (true) {
+            androidx.compose.runtime.withFrameMillis { }
+            val target = if (loud != null && now.isPlaying) loud.getOrElse((player.positionMs() / Loudness.STEP_MS).toInt()) { 0f } else 0f
+            beat += (target - beat) * if (target > beat) 0.5f else 0.1f
+            if (target == 0f && beat < 0.01f) { beat = 0f; break }
+        }
+    }
+    return beat
 }

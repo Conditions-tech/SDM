@@ -269,6 +269,7 @@ private fun SongList(
                         overflow = TextOverflow.Ellipsis,
                     )
                 }
+                Spacer(Modifier.width(10.dp))
                 Text(MediaLibrary.formatDuration(song.durationMs), style = MaterialTheme.typography.bodySmall)
                 trailing?.invoke(song)
             }
@@ -321,7 +322,7 @@ private fun Thumbnail(video: MediaEntry) {
                 length,
                 style = MaterialTheme.typography.labelSmall,
                 color = androidx.compose.ui.graphics.Color.White,
-                modifier = Modifier.background(androidx.compose.ui.graphics.Color(0x99000000)).padding(horizontal = 4.dp, vertical = 1.dp),
+                modifier = Modifier.padding(4.dp).clip(RoundedCornerShape(4.dp)).background(androidx.compose.ui.graphics.Color(0x99000000)).padding(horizontal = 4.dp, vertical = 1.dp),
             )
         }
     }

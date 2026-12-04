@@ -18,6 +18,7 @@ import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.platform.LocalView
 import androidx.core.view.WindowCompat
 import androidx.compose.foundation.background
@@ -172,7 +173,7 @@ fun SdmTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) 
  * "Remove animations" setting stops it.
  */
 @Composable
-fun MovingGlow(modifier: Modifier = Modifier) {
+fun MovingGlow(modifier: Modifier = Modifier, beat: Float = 0f) {
     val colors = SdmColors.Glow
     val background = SdmColors.Background
     val motion = rememberInfiniteTransition(label = "glow")
@@ -180,11 +181,15 @@ fun MovingGlow(modifier: Modifier = Modifier) {
     val a by motion.animateFloat(0f, 1f, drift(6_000), label = "a")
     val b by motion.animateFloat(0f, 1f, drift(8_000), label = "b")
     val c by motion.animateFloat(0f, 1f, drift(11_000), label = "c")
-    Canvas(modifier) {
+    Canvas(modifier.clipToBounds()) {
+        val pulse = 1f + 0.35f * beat // the music's loudness makes the colours swell
         val w = size.width
         val h = size.height
-        fun blob(color: Color, x: Float, y: Float, r: Float) =
-            drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), Offset(x, y), r), r, Offset(x, y))
+        fun blob(color: Color, x: Float, y: Float, radius: Float) {
+            val r = radius * pulse
+            val c = color.copy(alpha = (color.alpha * (0.85f + 0.4f * beat)).coerceAtMost(1f))
+            drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(x, y), r), r, Offset(x, y))
+        }
         blob(colors[0], w * (0.05f + 0.8f * a), h * (0.7f - 0.5f * c), w * 0.8f)
         blob(colors[1], w * (1.0f - 0.9f * b), h * (0.15f + 0.5f * a), w * 0.7f)
         blob(colors[2], w * (0.2f + 0.7f * c), h * (0.05f + 0.6f * b), w * 0.6f)
