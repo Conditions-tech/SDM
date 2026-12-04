@@ -53,4 +53,16 @@ class MediaLibraryTest {
         assertEquals("3:07", MediaLibrary.formatDuration(187_000))
         assertEquals("1:02:03", MediaLibrary.formatDuration(3_723_000))
     }
+
+    @Test
+    fun shortAudioIsHiddenButUnknownLengthsStay() {
+        val ringtone = song(1, "Ring", ms = 12_000)
+        val note = song(2, "Voice note", ms = 45_000)
+        val tune = song(3, "Song", ms = 200_000)
+        val unknown = song(4, "No length", ms = 0)
+        val all = listOf(ringtone, note, tune, unknown)
+        assertEquals(all, MediaLibrary.withoutShort(all, 0))
+        assertEquals(listOf(note, tune, unknown), MediaLibrary.withoutShort(all, 30))
+        assertEquals(listOf(tune, unknown), MediaLibrary.withoutShort(all, 60))
+    }
 }

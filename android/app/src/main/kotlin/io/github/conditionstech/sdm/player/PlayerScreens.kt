@@ -1,5 +1,14 @@
 package io.github.conditionstech.sdm.player
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.LinearOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -125,6 +134,7 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
         }
     }
     val art = rememberArtwork(now.uri, 720)
+    val calm = calmMotion(now.isPlaying)
     // A Surface sets the light text and icon colour for everything on this screen (without it,
     // titles and icons came out black on the dark background, seen on the owner's phone).
     Surface(Modifier.fillMaxSize(), color = SdmColors.Background, contentColor = SdmColors.Text) {
@@ -135,7 +145,13 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
                 it,
                 contentDescription = null,
                 contentScale = ContentScale.Crop,
-                modifier = Modifier.fillMaxSize().blur(60.dp).alpha(0.55f),
+                modifier = Modifier.fillMaxSize()
+                    .graphicsLayer {
+                        scaleX = 1.15f + 0.05f * calm.drift
+                        scaleY = scaleX
+                        translationX = size.width * 0.03f * calm.sway
+                    }
+                    .blur(60.dp).alpha(0.55f),
             )
         }
         Box(
@@ -178,7 +194,16 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
                 }
             } else {
                 Spacer(Modifier.weight(0.4f))
-                Artwork(now.uri, 0.dp, Modifier.fillMaxWidth().aspectRatio(1f), corner = 28.dp, pixels = 720)
+                Artwork(
+                    now.uri,
+                    0.dp,
+                    Modifier.fillMaxWidth().aspectRatio(1f).graphicsLayer {
+                        scaleX = 0.97f + 0.03f * calm.breath
+                        scaleY = scaleX
+                    },
+                    corner = 28.dp,
+                    pixels = 720,
+                )
                 Spacer(Modifier.weight(0.4f))
             }
             Spacer(Modifier.height(20.dp))
@@ -247,6 +272,25 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
 }
 
 /** A thin rounded track with the gradient fill and a white knob; drag or tap anywhere to seek. */
+/** Slow, gentle motion values for the now-playing screen, each between -1/0 and 1. */
+private class CalmMotion(val breath: Float, val drift: Float, val sway: Float)
+
+/**
+ * "Relaxed" motion (owner's request): while music plays the cover breathes over 4 s and the
+ * blurred background drifts over 12-17 s; on pause everything eases back to rest in 1.2 s.
+ * Android's "Remove animations" setting freezes it.
+ */
+@Composable
+private fun calmMotion(playing: Boolean): CalmMotion {
+    val amount by animateFloatAsState(if (playing) 1f else 0f, tween(1_200, easing = FastOutSlowInEasing), label = "calm")
+    val loop = rememberInfiniteTransition(label = "calm-loop")
+    val breath by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(4_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    val drift by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(12_000, easing = LinearOutSlowInEasing), RepeatMode.Reverse), label = "drift")
+    val sway by loop.animateFloat(-1f, 1f, infiniteRepeatable(tween(17_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sway")
+    // At rest (paused) the cover sits at full size: breath 1 means scale 1.
+    return CalmMotion(breath = 1f - amount * (1f - breath), drift = amount * drift, sway = amount * sway)
+}
+
 @Composable
 internal fun GradientSeekBar(fraction: Float, onDrag: (Float) -> Unit, onRelease: () -> Unit) {
     var width by remember { mutableFloatStateOf(1f) }

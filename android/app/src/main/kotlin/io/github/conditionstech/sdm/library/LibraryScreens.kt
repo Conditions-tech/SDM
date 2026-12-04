@@ -71,9 +71,11 @@ fun MusicScreen(
     library: MediaStoreLibrary,
     playlists: Playlists,
     modifier: Modifier = Modifier,
+    minSeconds: Int = 0,
     onPlay: (List<MediaEntry>, MediaEntry) -> Unit,
 ) {
-    val all by library.songs.collectAsState()
+    val songs by library.songs.collectAsState()
+    val all = remember(songs, minSeconds) { MediaLibrary.withoutShort(songs, minSeconds) }
     val lists by playlists.all.collectAsState()
     var openPlaylist by remember { mutableStateOf<Long?>(null) }
     var adding by remember { mutableStateOf<List<Long>?>(null) } // songs to add to a playlist

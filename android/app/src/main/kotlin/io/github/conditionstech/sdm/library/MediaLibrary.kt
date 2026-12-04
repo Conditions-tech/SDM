@@ -63,6 +63,13 @@ object MediaLibrary {
         }
     }
 
+    /**
+     * Hides audio shorter than [minSeconds] (ringtones, voice notes). Files whose length
+     * Android doesn't know are kept: hiding them could hide real songs.
+     */
+    fun withoutShort(entries: List<MediaEntry>, minSeconds: Int): List<MediaEntry> =
+        if (minSeconds <= 0) entries else entries.filter { it.durationMs <= 0 || it.durationMs >= minSeconds * 1000L }
+
     /** "3:07", "1:02:03"; "" when unknown. */
     fun formatDuration(ms: Long): String {
         if (ms <= 0) return ""

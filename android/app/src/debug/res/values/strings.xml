@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- The test build sits next to the real SDM: a different name tells them apart. -->
+    <string name="app_name">SDM test</string>
+</resources>

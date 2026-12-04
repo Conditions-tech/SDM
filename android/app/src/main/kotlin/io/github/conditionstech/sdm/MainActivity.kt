@@ -141,7 +141,7 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
         Box(Modifier.padding(padding)) {
             when (tab) {
                 0 -> HomeScreen(app.downloads, app.conversions, app.preferences, shared, onSharedHandled)
-                1 -> TabPage("Music") { MusicScreen(app.library, app.playlists) { songs, song -> app.musicPlayer.play(songs, song) } }
+                1 -> TabPage("Music") { MusicScreen(app.library, app.playlists, minSeconds = app.preferences.minSongSeconds) { songs, song -> app.musicPlayer.play(songs, song) } }
                 else -> TabPage("Videos") { VideosScreen(app.library) { video -> context.startActivity(VideoPlayerActivity.intent(context, video.uri, video.id, video.title)) } }
             }
         }
@@ -550,6 +550,21 @@ private fun SettingsDialog(preferences: Preferences, onDismiss: () -> Unit) {
                     preferences.saveSubtitles,
                     preferences::changeSaveSubtitles,
                 )
+                Spacer(Modifier.height(16.dp))
+                Text("Hide short audio in Music", style = MaterialTheme.typography.titleMedium)
+                Text(
+                    "Hides ringtones, voice notes and other clips shorter than this.",
+                    style = MaterialTheme.typography.bodySmall,
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Off", 30 to "30 s", 60 to "60 s").forEach { (seconds, label) ->
+                        FilterChip(
+                            selected = preferences.minSongSeconds == seconds,
+                            onClick = { preferences.changeMinSongSeconds(seconds) },
+                            label = { Text(label) },
+                        )
+                    }
+                }
                 Spacer(Modifier.height(16.dp))
                 OpenSubtitlesSettings(preferences)
             }

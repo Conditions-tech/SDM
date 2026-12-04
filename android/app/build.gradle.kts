@@ -40,6 +40,11 @@ android {
     }
 
     buildTypes {
+        // A test build installs next to the real SDM (its own name and data), so testing never
+        // needs the owner's release copy uninstalled (found in M18d: the keys differ).
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             signingConfig = signingConfigs.getByName(if (releaseKey != null) "release" else "debug")
             isMinifyEnabled = true

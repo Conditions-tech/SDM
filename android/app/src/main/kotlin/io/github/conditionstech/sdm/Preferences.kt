@@ -22,6 +22,15 @@ class Preferences(context: Context) {
     var saveSubtitles by mutableStateOf(stored.getBoolean(SAVE_SUBTITLES, true))
         private set
 
+    /** Songs shorter than this are hidden from Music (0 = show all), like Mi Music's filter. */
+    var minSongSeconds by mutableStateOf(stored.getInt(MIN_SONG_SECONDS, 0))
+        private set
+
+    fun changeMinSongSeconds(seconds: Int) {
+        minSongSeconds = seconds.coerceIn(0, 600)
+        stored.edit().putInt(MIN_SONG_SECONDS, minSongSeconds).apply()
+    }
+
     fun changeSaveSubtitles(enabled: Boolean) {
         saveSubtitles = enabled
         stored.edit().putBoolean(SAVE_SUBTITLES, enabled).apply()
@@ -51,6 +60,7 @@ class Preferences(context: Context) {
     private companion object {
         const val VIDEO_PAGES = "video_pages_enabled"
         const val SAVE_SUBTITLES = "save_subtitles"
+        const val MIN_SONG_SECONDS = "min_song_seconds"
         const val OS_KEY = "opensubtitles_key"
         const val OS_TOKEN = "opensubtitles_token"
         const val OS_USER = "opensubtitles_user"
