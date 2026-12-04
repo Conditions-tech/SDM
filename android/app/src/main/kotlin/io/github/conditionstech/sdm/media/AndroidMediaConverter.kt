@@ -127,6 +127,7 @@ class AndroidMediaConverter(private val context: Context) : MediaConverter {
             var floatSamples = false
             val info = MediaCodec.BufferInfo()
             var inputDone = false
+            val pending = java.io.ByteArrayOutputStream(BATCH_BYTES + 65_536)
             output.outputStream().buffered().use { out ->
                 fun startEncoder(outputFormat: MediaFormat) {
                     val channels = outputFormat.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
@@ -159,11 +160,17 @@ class AndroidMediaConverter(private val context: Context) : MediaConverter {
                         data.position(info.offset).limit(info.offset + info.size)
                         val pcm = if (floatSamples) floatToPcm16(data) else ByteArray(info.size).also { data.get(it) }
                         decoder.releaseOutputBuffer(outIndex, false)
-                        if (pcm.isNotEmpty()) out.write(encoder!!.callAttr("encode", pcm).toJava(ByteArray::class.java))
+                        // Crossing into Python costs time per call: hand LAME about a second of sound at once.
+                        if (pcm.isNotEmpty()) pending.write(pcm)
+                        if (pending.size() >= BATCH_BYTES || info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) {
+                            if (pending.size() > 0) out.write(encoder!!.callAttr("encode", pending.toByteArray()).toJava(ByteArray::class.java))
+                            pending.reset()
+                        }
                         if (duration > 0) onProgress(info.presentationTimeUs.toFloat() / duration)
                         if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                     }
                 }
+                encoder?.let { e -> if (pending.size() > 0) out.write(e.callAttr("encode", pending.toByteArray()).toJava(ByteArray::class.java)) }
                 encoder?.let { out.write(it.callAttr("finish").toJava(ByteArray::class.java)) }
             }
         } finally {
@@ -188,5 +195,8 @@ class AndroidMediaConverter(private val context: Context) : MediaConverter {
 
     companion object {
         private val MP4_AUDIO = setOf(MediaFormat.MIMETYPE_AUDIO_AAC, MediaFormat.MIMETYPE_AUDIO_AMR_NB, MediaFormat.MIMETYPE_AUDIO_AMR_WB)
+
+        /** About 3 s of 44.1 kHz stereo 16-bit sound per call into Python. */
+        private const val BATCH_BYTES = 512 * 1024
     }
 }
