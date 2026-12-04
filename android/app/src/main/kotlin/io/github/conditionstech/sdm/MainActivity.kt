@@ -277,7 +277,9 @@ fun HomeScreen(
             EmptyList(Modifier.padding(padding))
         } else {
             LazyColumn(
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = padding.calculateTopPadding() + 8.dp, bottom = 96.dp),
+                // Below the title bar: it is see-through now (the glow), so rows must not slide under it.
+                modifier = Modifier.padding(top = padding.calculateTopPadding()),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
                 verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 items(converting, key = { "c" + it.id }) { conversion -> ConversionRow(conversion, conversions) }

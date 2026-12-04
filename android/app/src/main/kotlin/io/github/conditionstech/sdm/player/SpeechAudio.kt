@@ -202,14 +202,15 @@ class SpeechAudio(private val context: Context, private val chunkSeconds: Int = 
 
 /** The phone's [SpeechEngine]: Android's decoders and whisper.cpp, one model loaded at a time. */
 class AndroidSpeechEngine(context: Context) : SpeechEngine {
-    private val audio = SpeechAudio(context.applicationContext)
+    private val appContext = context.applicationContext
+    private val audio = SpeechAudio(appContext)
     private var loaded: Pair<String, Long>? = null
     private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
 
     override fun durationMs(uri: String): Long = audio.durationMs(Uri.parse(uri))
 
-    override fun decode(uri: String, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) =
-        audio.decode(Uri.parse(uri), isCancelled, onChunk)
+    override fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) =
+        SpeechAudio(appContext, pieceSeconds).decode(Uri.parse(uri), isCancelled, onChunk)
 
     override fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray? {
         val handle = loaded?.takeIf { it.first == model.path }?.second ?: run {
@@ -219,7 +220,7 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
                 loaded = model.path to it
             }
         }
-        return WhisperNative.transcribe(handle, samples, threads, translate, listener)
+        return WhisperNative.transcribe(handle, samples, threads, translate, if (translate) 0 else LYRIC_LINE_CHARS, listener)
     }
 
     override fun release() {
@@ -227,3 +228,6 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
         loaded = null
     }
 }
+
+/** Lyrics lines Whisper writes are cut at about this many characters, between words. */
+private const val LYRIC_LINE_CHARS = 48

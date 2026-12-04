@@ -21,7 +21,7 @@ object WhisperNative {
     external fun free(handle: Long)
 
     /** UTF-8 lines for [WhisperText.parse], or null if it failed or was cancelled. */
-    external fun transcribe(handle: Long, samples: FloatArray, threads: Int, translate: Boolean, listener: WhisperListener): ByteArray?
+    external fun transcribe(handle: Long, samples: FloatArray, threads: Int, translate: Boolean, maxLineChars: Int, listener: WhisperListener): ByteArray?
 }
 
 /** whisper.cpp's answer read as subtitle cues. Plain Kotlin, tested on the PC. */

@@ -55,7 +55,7 @@ Java_io_github_conditionstech_sdm_player_WhisperNative_free(JNIEnv *, jobject, j
 extern "C" JNIEXPORT jbyteArray JNICALL
 Java_io_github_conditionstech_sdm_player_WhisperNative_transcribe(
         JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint threads, jboolean translate,
-        jobject listener) {
+        jint maxLineChars, jobject listener) {
     auto *ctx = reinterpret_cast<whisper_context *>(handle);
     if (ctx == nullptr) return nullptr;
 
@@ -70,6 +70,11 @@ Java_io_github_conditionstech_sdm_player_WhisperNative_transcribe(
     params.print_progress = false;
     params.print_realtime = false;
     params.print_timestamps = false;
+    if (maxLineChars > 0) {  // song lyrics: short lines that break between words
+        params.token_timestamps = true;
+        params.max_len = maxLineChars;
+        params.split_on_word = true;
+    }
     params.suppress_nst = true;  // no "[music]" or "(applause)"-style tokens
     params.progress_callback = progress;
     params.progress_callback_user_data = &cb;

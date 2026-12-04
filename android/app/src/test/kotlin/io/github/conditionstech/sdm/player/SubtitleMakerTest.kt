@@ -39,7 +39,7 @@ class SubtitleMakerTest {
     /** Two pieces of 2 s each; Whisper "hears" one line per piece. */
     private open inner class Fake : SpeechEngine {
         override fun durationMs(uri: String) = 4_000L
-        override fun decode(uri: String, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) {
+        override fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) {
             onChunk(FloatArray(32_000), 0)
             onChunk(FloatArray(32_000), 2_000)
         }

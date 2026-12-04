@@ -45,7 +45,7 @@ class WhisperDeviceTest {
         assertTrue(handle != 0L)
         try {
             val listener = Listener()
-            val result = WhisperText.parse(WhisperNative.transcribe(handle, wav(audio), 4, true, listener)!!, offsetMs = 1_000)
+            val result = WhisperText.parse(WhisperNative.transcribe(handle, wav(audio), 4, true, 0, listener)!!, offsetMs = 1_000)
             assertEquals("en", result.language)
             val text = result.cues.joinToString(" ") { it.text }.lowercase()
             assertTrue(text, "ask not what your country can do for you" in text)
@@ -62,7 +62,7 @@ class WhisperDeviceTest {
         assumeTrue(model.isFile && audio.isFile)
         val handle = WhisperNative.load(model.path)
         try {
-            assertNull(WhisperNative.transcribe(handle, wav(audio), 4, true, Listener(cancel = true)))
+            assertNull(WhisperNative.transcribe(handle, wav(audio), 4, true, 0, Listener(cancel = true)))
         } finally {
             WhisperNative.free(handle)
         }
@@ -114,7 +114,7 @@ class WhisperDeviceTest {
         SpeechAudio(InstrumentationRegistry.getInstrumentation().targetContext).decode(android.net.Uri.fromFile(wav), { false }) { s, _ -> chunks += s }
         val handle = WhisperNative.load(model.path)
         try {
-            val text = WhisperText.parse(WhisperNative.transcribe(handle, chunks.single(), 4, true, Listener())!!).cues.joinToString(" ") { it.text }
+            val text = WhisperText.parse(WhisperNative.transcribe(handle, chunks.single(), 4, true, 0, Listener())!!).cues.joinToString(" ") { it.text }
             assertTrue(text, "your country" in text.lowercase())
         } finally {
             WhisperNative.free(handle)

@@ -35,7 +35,7 @@ interface SpeechEngine {
     fun durationMs(uri: String): Long
 
     /** Hands over the sound in pieces (16 kHz mono) with where each starts. */
-    fun decode(uri: String, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit)
+    fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit)
 
     /** One piece to text, or null if cancelled. Returns WhisperText's input. */
     fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray?
@@ -96,7 +96,9 @@ class SubtitleMaker(
             update { it.copy(phase = SubtitleJob.Phase.LISTENING, progress = 0f) }
             val duration = engine.durationMs(uri).coerceAtLeast(1)
             val cues = mutableListOf<Captions.Cue>()
-            engine.decode(uri, { cancelled }) { samples, startMs ->
+            // 5-minute pieces: Whisper always works on 30 s windows, so shorter pieces cost more in all, and
+            // each piece may pick a different script for the same language (measured on a song, 2026-12-04).
+            engine.decode(uri, 300, { cancelled }) { samples, startMs ->
                 val pieceMs = samples.size * 1000L / SpeechPcm.RATE
                 val listener = object : WhisperListener {
                     override fun onProgress(percent: Int) {
