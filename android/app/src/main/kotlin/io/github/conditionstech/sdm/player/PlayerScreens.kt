@@ -126,11 +126,12 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
     var showTimer by remember { mutableStateOf(false) }
     var addToPlaylist by remember { mutableStateOf(false) }
     var showQueue by remember { mutableStateOf(false) }
-    LaunchedEffect(Unit) {
-        while (true) { // the seek bar and the countdown move a few times a second
+    var showLyrics by remember { mutableStateOf(false) }
+    LaunchedEffect(showLyrics) {
+        while (true) { // the seek bar and the countdown move a few times a second; lyrics faster
             position = player.positionMs()
             timerLeft = timer.remainingMs()
-            delay(300)
+            delay(if (showLyrics) 120 else 300)
         }
     }
     val art = rememberArtwork(now.uri, 720)
@@ -192,6 +193,8 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
                         }
                     }
                 }
+            } else if (showLyrics) {
+                LyricsPanel(now, position, onSeek = player::seekTo, modifier = Modifier.weight(1f))
             } else {
                 Spacer(Modifier.weight(0.4f))
                 Artwork(
@@ -256,8 +259,11 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
                 )
             }
             Spacer(Modifier.height(8.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.Center) {
-                Pill(onClick = { showQueue = !showQueue }) {
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally)) {
+                Pill(onClick = { showLyrics = !showLyrics; showQueue = false }) {
+                    Text(if (showLyrics) "Show cover" else "Lyrics", style = MaterialTheme.typography.labelLarge)
+                }
+                Pill(onClick = { showQueue = !showQueue; showLyrics = false }) {
                     Icon(painterResource(R.drawable.ic_queue), null, Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(if (showQueue) "Show cover" else "Up next · ${now.queue.size}", style = MaterialTheme.typography.labelLarge)

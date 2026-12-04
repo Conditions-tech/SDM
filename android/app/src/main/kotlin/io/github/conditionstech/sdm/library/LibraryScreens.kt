@@ -80,6 +80,11 @@ fun MusicScreen(
     var openPlaylist by remember { mutableStateOf<Long?>(null) }
     var adding by remember { mutableStateOf<List<Long>?>(null) } // songs to add to a playlist
     adding?.let { AddToPlaylistDialog(playlists, it) { adding = null } }
+    val delete = rememberMediaDeleter { library.refresh() }
+    var menu by remember { mutableStateOf<MediaEntry?>(null) }
+    menu?.let { song ->
+        MediaMenu(song, onDismiss = { menu = null }, onAddToPlaylist = { adding = listOf(song.id) }, onDelete = { delete(DeleteTarget(song.uri, song.title)) })
+    }
     var view by remember { mutableStateOf(MusicView.SONGS) }
     var query by remember { mutableStateOf("") }
     var order by remember { mutableStateOf(SortOrder.TITLE) }
@@ -96,7 +101,7 @@ fun MusicScreen(
                 Text(group.name, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
             val entries = MediaLibrary.search(group.entries, query)
-            SongList(entries, onLongPress = { adding = listOf(it.id) }) { onPlay(entries, it) }
+            SongList(entries, onLongPress = { menu = it }) { onPlay(entries, it) }
             return@Column
         }
         val playlist = openPlaylist?.let { id -> lists.firstOrNull { it.id == id } }
@@ -110,7 +115,7 @@ fun MusicScreen(
                 ChipRow(SortOrder.entries.map { it.label }, order.label) { label -> order = SortOrder.entries.first { it.label == label } }
                 val sorted = MediaLibrary.sorted(found, order)
                 if (sorted.isEmpty()) Empty(if (all.isEmpty()) "No songs found yet." else "Nothing matches “$query”.")
-                SongList(sorted, onLongPress = { adding = listOf(it.id) }) { onPlay(sorted, it) }
+                SongList(sorted, onLongPress = { menu = it }) { onPlay(sorted, it) }
             }
             MusicView.PLAYLISTS -> PlaylistList(lists, playlists) { openPlaylist = it.id }
             MusicView.ALBUMS -> GroupList(MediaLibrary.albums(found)) { openGroup = it }
@@ -128,6 +133,9 @@ fun VideosScreen(library: MediaStoreLibrary, modifier: Modifier = Modifier, filt
     var query by remember { mutableStateOf("") }
     var order by remember { mutableStateOf(SortOrder.NEWEST) }
     val shown = MediaLibrary.sorted(MediaLibrary.search(all, query), order)
+    val delete = rememberMediaDeleter { library.refresh() }
+    var menu by remember { mutableStateOf<MediaEntry?>(null) }
+    menu?.let { video -> MediaMenu(video, onDismiss = { menu = null }, onDelete = { delete(DeleteTarget(video.uri, video.title)) }) }
     Column(modifier.fillMaxSize()) {
         AccessBanner(library, MediaKind.VIDEO)
         SearchBox(query, "Search videos and folders") { query = it }
@@ -136,7 +144,7 @@ fun VideosScreen(library: MediaStoreLibrary, modifier: Modifier = Modifier, filt
         LazyColumn(contentPadding = PaddingValues(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
             items(shown, key = { it.id }) { video ->
                 Row(
-                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { onPlay(video) },
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).combinedClickable(onClick = { onPlay(video) }, onLongClick = { menu = video }),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Thumbnail(video)
@@ -155,6 +163,26 @@ fun VideosScreen(library: MediaStoreLibrary, modifier: Modifier = Modifier, filt
             }
         }
     }
+}
+
+/** Long-press menu for a song or video. */
+@Composable
+private fun MediaMenu(entry: MediaEntry, onDismiss: () -> Unit, onAddToPlaylist: (() -> Unit)? = null, onDelete: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(entry.title, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+        text = {
+            Column {
+                onAddToPlaylist?.let { add ->
+                    TextButton(onClick = { onDismiss(); add() }, modifier = Modifier.fillMaxWidth()) { Text("Add to playlist", modifier = Modifier.fillMaxWidth()) }
+                }
+                TextButton(onClick = { onDismiss(); onDelete() }, modifier = Modifier.fillMaxWidth()) {
+                    Text("Delete permanently", modifier = Modifier.fillMaxWidth(), color = MaterialTheme.colorScheme.error)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
+    )
 }
 
 /**

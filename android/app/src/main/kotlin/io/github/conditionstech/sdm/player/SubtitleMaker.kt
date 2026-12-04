@@ -22,6 +22,8 @@ data class SubtitleJob(
     val language: String = "",
     /** How many pieces have been saved: the player reloads its subtitles when this grows. */
     val savedPieces: Int = 0,
+    /** Song lyrics in the song's own language (not translated) instead of English subtitles. */
+    val forLyrics: Boolean = false,
 ) {
     enum class Phase { DOWNLOADING_MODEL, LISTENING, DONE, FAILED, CANCELLED }
 
@@ -36,7 +38,7 @@ interface SpeechEngine {
     fun decode(uri: String, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit)
 
     /** One piece to text, or null if cancelled. Returns WhisperText's input. */
-    fun transcribe(model: java.io.File, samples: FloatArray, listener: WhisperListener): ByteArray?
+    fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray?
 
     fun release() {}
 }
@@ -52,6 +54,7 @@ class SubtitleMaker(
     private val store: SubtitleStore,
     private val engine: SpeechEngine,
     private val scope: CoroutineScope,
+    private val lyrics: LyricsStore? = null,
 ) {
     private val state = MutableStateFlow<SubtitleJob?>(null)
     val job: StateFlow<SubtitleJob?> = state.asStateFlow()
@@ -60,11 +63,11 @@ class SubtitleMaker(
     private var worker: Job? = null
 
     /** Starts unless a job is already running; false if one is. */
-    fun start(uri: String, key: String, title: String, model: WhisperModel): Boolean {
+    fun start(uri: String, key: String, title: String, model: WhisperModel, forLyrics: Boolean = false): Boolean {
         if (state.value?.running == true) return false
         cancelled = false
-        state.value = SubtitleJob(key, title, model, SubtitleJob.Phase.DOWNLOADING_MODEL)
-        worker = scope.launch(Dispatchers.Default) { run(uri, key, model) }
+        state.value = SubtitleJob(key, title, model, SubtitleJob.Phase.DOWNLOADING_MODEL, forLyrics = forLyrics)
+        worker = scope.launch(Dispatchers.Default) { run(uri, key, model, forLyrics) }
         return true
     }
 
@@ -82,7 +85,7 @@ class SubtitleMaker(
         state.value = state.value?.let(change)
     }
 
-    private suspend fun run(uri: String, key: String, model: WhisperModel) {
+    private suspend fun run(uri: String, key: String, model: WhisperModel, forLyrics: Boolean) {
         try {
             if (!models.has(model)) {
                 models.install(model) { received, total ->
@@ -103,20 +106,24 @@ class SubtitleMaker(
 
                     override fun isCancelled() = cancelled
                 }
-                val answer = engine.transcribe(models.file(model), samples, listener)
+                val answer = engine.transcribe(models.file(model), samples, !forLyrics, listener)
                     ?: throw CancellationException("stopped")
                 val heard = WhisperText.parse(answer, offsetMs = startMs)
                 cues += heard.cues
-                val saved = cues.isNotEmpty() && store.save(key, cues) != null
+                val saved = if (forLyrics) {
+                    Lyrics.fromCues(cues, WHISPER)?.also { lyrics?.save(key, it) } != null
+                } else {
+                    cues.isNotEmpty() && store.save(key, cues) != null
+                }
                 update { job ->
                     job.copy(language = job.language.ifEmpty { heard.language }, savedPieces = job.savedPieces + if (saved) 1 else 0)
                 }
             }
             update {
                 if (cues.isEmpty()) {
-                    it.copy(phase = SubtitleJob.Phase.FAILED, message = "Whisper heard no speech in this video.")
+                    it.copy(phase = SubtitleJob.Phase.FAILED, message = if (forLyrics) "Whisper heard no singing in this song." else "Whisper heard no speech in this video.")
                 } else {
-                    it.copy(phase = SubtitleJob.Phase.DONE, progress = 1f, message = "${cues.size} subtitles made")
+                    it.copy(phase = SubtitleJob.Phase.DONE, progress = 1f, message = if (forLyrics) "${cues.size} lines written" else "${cues.size} subtitles made")
                 }
             }
         } catch (e: CancellationException) {
@@ -132,3 +139,6 @@ class SubtitleMaker(
         }
     }
 }
+
+/** Shown under lyrics Whisper wrote. */
+const val WHISPER = "Whisper (on this phone)"

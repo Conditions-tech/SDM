@@ -397,6 +397,8 @@ private fun AddUrlDialog(
 
 @Composable
 private fun DownloadRow(item: DownloadItem, downloads: Downloads, onConvert: () -> Unit) {
+    val app = LocalContext.current.applicationContext as SdmApplication
+    val deleteFile = io.github.conditionstech.sdm.library.rememberMediaDeleter { downloads.remove(item.id); app.library.refresh() }
     Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Raised, contentColor = SdmColors.Text)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
@@ -441,6 +443,11 @@ private fun DownloadRow(item: DownloadItem, downloads: Downloads, onConvert: () 
                     DownloadState.COMPLETED -> {
                         if (item.savedUri != null) TextButton(onClick = onConvert) { Text("Convert") }
                         TextButton(onClick = { downloads.remove(item.id) }) { Text("Remove") }
+                        item.savedUri?.let { uri ->
+                            TextButton(onClick = { deleteFile(io.github.conditionstech.sdm.library.DeleteTarget(uri, item.savedName ?: item.fileName.orEmpty())) }) {
+                                Text("Delete file", color = MaterialTheme.colorScheme.error)
+                            }
+                        }
                     }
                     DownloadState.CANCELLED ->
                         TextButton(onClick = { downloads.remove(item.id) }) { Text("Remove") }

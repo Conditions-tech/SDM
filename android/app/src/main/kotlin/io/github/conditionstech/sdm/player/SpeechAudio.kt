@@ -211,7 +211,7 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
     override fun decode(uri: String, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) =
         audio.decode(Uri.parse(uri), isCancelled, onChunk)
 
-    override fun transcribe(model: java.io.File, samples: FloatArray, listener: WhisperListener): ByteArray? {
+    override fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray? {
         val handle = loaded?.takeIf { it.first == model.path }?.second ?: run {
             release()
             WhisperNative.load(model.path).also {
@@ -219,7 +219,7 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
                 loaded = model.path to it
             }
         }
-        return WhisperNative.transcribe(handle, samples, threads, true, listener)
+        return WhisperNative.transcribe(handle, samples, threads, translate, listener)
     }
 
     override fun release() {

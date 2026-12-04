@@ -55,6 +55,11 @@ class SdmApplication : Application() {
         private set
     lateinit var subtitleMaker: SubtitleMaker
         private set
+    lateinit var lyrics: io.github.conditionstech.sdm.player.LyricsStore
+        private set
+
+    /** LRCLIB.net for song lyrics (free, no key); same network policy as downloads. */
+    val lrclib by lazy { io.github.conditionstech.sdm.player.Lrclib(httpClient, userAgent = "SDM v${BuildConfig.VERSION_NAME} (https://github.com/Conditions-tech/SDM)") }
 
     /** For SDM's small web requests (subtitle searches): the same network policy as downloads. */
     val httpClient by lazy { policyClient() }
@@ -91,7 +96,8 @@ class SdmApplication : Application() {
                 throw SubtitleException(e.message ?: "The model could not be downloaded.")
             }
         }
-        subtitleMaker = SubtitleMaker(whisperModels, subtitles, AndroidSpeechEngine(this), CoroutineScope(SupervisorJob() + Dispatchers.Default))
+        lyrics = io.github.conditionstech.sdm.player.LyricsStore(File(filesDir, "lyrics"))
+        subtitleMaker = SubtitleMaker(whisperModels, subtitles, AndroidSpeechEngine(this), CoroutineScope(SupervisorJob() + Dispatchers.Default), lyrics)
         downloads = Downloads(
             store = SqliteHistory(this),
             publisher = MediaStorePublisher(this),

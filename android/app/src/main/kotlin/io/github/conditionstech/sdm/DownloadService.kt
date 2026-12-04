@@ -115,7 +115,7 @@ object Notifications {
             .setSmallIcon(R.drawable.ic_stat_sdm)
             .setContentTitle(
                 if (job.phase == io.github.conditionstech.sdm.player.SubtitleJob.Phase.DOWNLOADING_MODEL) "Downloading the Whisper model"
-                else "Making English subtitles",
+                else if (job.forLyrics) "Writing lyrics" else "Making English subtitles",
             )
             .setContentText("${job.title} · ${(job.progress * 100).toInt()}%")
             .setOngoing(true)

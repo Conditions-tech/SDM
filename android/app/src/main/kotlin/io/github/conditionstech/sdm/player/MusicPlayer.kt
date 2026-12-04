@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.asStateFlow
 data class NowPlaying(
     val title: String = "",
     val artist: String = "",
+    val album: String = "",
     val isPlaying: Boolean = false,
     val durationMs: Long = 0,
     val shuffle: Boolean = false,
@@ -109,6 +110,7 @@ class MusicPlayer(private val context: Context) {
         state.value = NowPlaying(
             title = metadata.title?.toString().orEmpty(),
             artist = metadata.artist?.toString().orEmpty(),
+            album = metadata.albumTitle?.toString().orEmpty(),
             isPlaying = player.isPlaying,
             durationMs = player.duration.coerceAtLeast(0),
             shuffle = player.shuffleModeEnabled,

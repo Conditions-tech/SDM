@@ -1,0 +1,244 @@
+package io.github.conditionstech.sdm.player
+
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.RadioButton
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.unit.dp
+import io.github.conditionstech.sdm.DownloadService
+import io.github.conditionstech.sdm.SdmApplication
+import io.github.conditionstech.sdm.ui.SdmColors
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+private sealed interface LyricsState {
+    data object Looking : LyricsState
+    data class Found(val lyrics: Lyrics) : LyricsState
+    data class Missing(val reason: String) : LyricsState
+}
+
+/**
+ * The song's lyrics in Now Playing: timed lines scroll with the music and the line being sung is
+ * bright, so you can sing along; tap a line to jump there. Found in this order: saved before, the
+ * song file's own lyrics, LRCLIB.net. Otherwise Whisper can write them, or a .lrc file can be
+ * picked. Any language (the text is shown as it is).
+ */
+@Composable
+fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
+    val app = context.applicationContext as SdmApplication
+    val mediaId = now.mediaId
+    if (mediaId == null || now.uri == null) {
+        Box(modifier.fillMaxSize(), contentAlignment = Alignment.Center) { Text("Play a song to see its lyrics.", color = SdmColors.Muted) }
+        return
+    }
+    val key = SubtitleStore.keyFor(mediaId)
+    val scope = rememberCoroutineScope()
+    var state by remember(key) { mutableStateOf<LyricsState>(LyricsState.Looking) }
+    var reload by remember { mutableIntStateOf(0) }
+    var askWhisper by remember { mutableStateOf(false) }
+    val job by app.subtitleMaker.job.collectAsState()
+    val writing = job?.takeIf { it.forLyrics && it.key == key }
+
+    LaunchedEffect(key, reload) {
+        state = withContext(Dispatchers.IO) { findLyrics(app, key, now) }
+    }
+    LaunchedEffect(writing?.savedPieces) {
+        if ((writing?.savedPieces ?: 0) > 0) app.lyrics.load(key)?.let { state = LyricsState.Found(it) }
+    }
+    val pickLrc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+        if (uri != null) scope.launch {
+            val picked = withContext(Dispatchers.IO) {
+                runCatching {
+                    context.contentResolver.openInputStream(uri)?.use { Captions.readCapped(it, Lyrics.MAX_CHARS * 4) }
+                        ?.let { Lyrics.parse(String(it, Charsets.UTF_8), "Your .lrc file") }
+                }.getOrNull()
+            }
+            if (picked != null) {
+                app.lyrics.save(key, picked)
+                state = LyricsState.Found(picked)
+            } else {
+                state = LyricsState.Missing("SDM couldn't read lyrics from that file.")
+            }
+        }
+    }
+
+    Column(modifier.fillMaxSize()) {
+        writing?.takeIf { it.running }?.let { running ->
+            Text(
+                if (running.phase == SubtitleJob.Phase.DOWNLOADING_MODEL) "Downloading the Whisper model…" else "Whisper is writing the lyrics… ${(running.progress * 100).toInt()}%",
+                style = MaterialTheme.typography.labelLarge,
+                color = SdmColors.Muted,
+            )
+            LinearProgressIndicator(progress = { running.progress }, modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp))
+        }
+        when (val shown = state) {
+            LyricsState.Looking -> Box(Modifier.weight(1f).fillMaxWidth(), contentAlignment = Alignment.Center) {
+                Text("Looking for lyrics…", color = SdmColors.Muted)
+            }
+            is LyricsState.Missing -> Column(
+                Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.Center,
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Text(shown.reason, textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyLarge)
+                Spacer(Modifier.height(16.dp))
+                if (writing?.running != true) TextButton(onClick = { askWhisper = true }) { Text("Write lyrics with Whisper") }
+                TextButton(onClick = { pickLrc.launch(arrayOf("*/*")) }) { Text("Load a .lrc file") }
+                TextButton(onClick = { state = LyricsState.Looking; reload++ }) { Text("Search again") }
+            }
+            is LyricsState.Found -> {
+                LyricsLines(shown.lyrics, positionMs, onSeek, Modifier.weight(1f))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        "Lyrics: ${shown.lyrics.source}" + if (!shown.lyrics.synced) " · not timed" else "",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = SdmColors.Muted,
+                        modifier = Modifier.weight(1f),
+                    )
+                    if (writing?.running != true) {
+                        TextButton(onClick = { app.lyrics.delete(key); state = LyricsState.Missing("Lyrics deleted.") }) {
+                            Text("Wrong? Delete", style = MaterialTheme.typography.labelSmall)
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if (askWhisper) {
+        WriteLyricsDialog(
+            hasModel = app.whisperModels::has,
+            onDismiss = { askWhisper = false },
+            onStart = { model ->
+                askWhisper = false
+                if (app.subtitleMaker.start(now.uri, key, now.title, model, forLyrics = true)) {
+                    DownloadService.start(context)
+                    state = LyricsState.Missing("Whisper is listening. Lines appear here as they are written.")
+                } else {
+                    state = LyricsState.Missing("Whisper is busy with another video or song. Try again when it's done.")
+                }
+            },
+        )
+    }
+}
+
+/** Saved → in the file → LRCLIB; what's found is saved for next time. */
+private suspend fun findLyrics(app: SdmApplication, key: String, now: NowPlaying): LyricsState {
+    app.lyrics.load(key)?.let { return LyricsState.Found(it) }
+    val inFile = runCatching {
+        app.contentResolver.openInputStream(Uri.parse(now.uri))?.use { Id3Lyrics.read(it) }
+    }.getOrNull()?.let { Lyrics.parse(it, "the song file") }
+    if (inFile != null) {
+        app.lyrics.save(key, inFile)
+        return LyricsState.Found(inFile)
+    }
+    return try {
+        val online = app.lrclib.find(now.title, now.artist, now.album, now.durationMs)
+        if (online != null) {
+            app.lyrics.save(key, online)
+            LyricsState.Found(online)
+        } else {
+            LyricsState.Missing("No lyrics found for this song.")
+        }
+    } catch (e: SubtitleException) {
+        LyricsState.Missing(e.message ?: "Couldn't search for lyrics.")
+    }
+}
+
+@Composable
+private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit, modifier: Modifier) {
+    val list = rememberLazyListState()
+    val current = lyrics.currentIndex(positionMs)
+    LaunchedEffect(current) {
+        if (current >= 0) list.animateScrollToItem((current - 2).coerceAtLeast(0))
+    }
+    LazyColumn(modifier.fillMaxWidth(), state = list, contentPadding = PaddingValues(vertical = 24.dp)) {
+        itemsIndexed(lyrics.lines) { index, line ->
+            val now = index == current
+            val color by animateColorAsState(
+                when {
+                    !lyrics.synced -> SdmColors.Text
+                    now -> SdmColors.Text
+                    index < current -> SdmColors.Muted.copy(alpha = 0.6f)
+                    else -> SdmColors.Muted
+                },
+                label = "line",
+            )
+            Text(
+                line.text.ifEmpty { "♪" },
+                style = if (lyrics.synced) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
+                fontWeight = if (now) FontWeight.Bold else FontWeight.SemiBold,
+                color = color,
+                modifier = Modifier.fillMaxWidth()
+                    .let { if (lyrics.synced) it.clickable { onSeek(line.timeMs) } else it }
+                    .padding(vertical = if (lyrics.synced) 10.dp else 4.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, onDismiss: () -> Unit, onStart: (WhisperModel) -> Unit) {
+    var model by remember { mutableStateOf(WhisperModel.ALL.firstOrNull(hasModel) ?: WhisperModel.BASE) }
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Write lyrics with Whisper") },
+        text = {
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text(
+                    "Whisper listens to the song on your phone and writes the words in the song's own language, timed to the music. " +
+                        "Singing is harder than speech, so some words may be wrong; Better is more accurate. The sound never leaves your phone.",
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+                Spacer(Modifier.height(12.dp))
+                WhisperModel.ALL.forEach { option ->
+                    Row(Modifier.fillMaxWidth().clickable { model = option }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = model == option, onClick = { model = option })
+                        Column {
+                            Text(option.label + if (hasModel(option)) " (downloaded)" else " (${option.bytes / 1_000_000} MB download)", style = MaterialTheme.typography.bodyLarge)
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = { onStart(model) }) { Text("Start") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
+}

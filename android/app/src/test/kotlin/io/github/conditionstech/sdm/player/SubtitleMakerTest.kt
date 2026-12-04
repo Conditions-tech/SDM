@@ -43,7 +43,7 @@ class SubtitleMakerTest {
             onChunk(FloatArray(32_000), 0)
             onChunk(FloatArray(32_000), 2_000)
         }
-        override fun transcribe(model: File, samples: FloatArray, listener: WhisperListener): ByteArray? {
+        override fun transcribe(model: File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray? {
             listener.onProgress(50)
             return "lang\tja\n100\t1500\tHello\n".toByteArray()
         }
@@ -73,13 +73,13 @@ class SubtitleMakerTest {
         val release = CountDownLatch(1)
         val (maker, store) = setUp(object : Fake() {
             var calls = 0
-            override fun transcribe(model: File, samples: FloatArray, listener: WhisperListener): ByteArray? {
+            override fun transcribe(model: File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray? {
                 if (++calls == 2) {
                     firstDone.countDown()
                     release.await(5, TimeUnit.SECONDS)
-                    return if (listener.isCancelled()) null else super.transcribe(model, samples, listener)
+                    return if (listener.isCancelled()) null else super.transcribe(model, samples, translate, listener)
                 }
-                return super.transcribe(model, samples, listener)
+                return super.transcribe(model, samples, translate, listener)
             }
         })
         maker.start("content://v/1", "id:1", "Film", model)
@@ -94,7 +94,7 @@ class SubtitleMakerTest {
     @Test
     fun aVideoWithNoSpeechSaysSo() {
         val (maker, _) = setUp(object : Fake() {
-            override fun transcribe(model: File, samples: FloatArray, listener: WhisperListener) = "lang\ten\n".toByteArray()
+            override fun transcribe(model: File, samples: FloatArray, translate: Boolean, listener: WhisperListener) = "lang\ten\n".toByteArray()
         })
         maker.start("content://v/1", "id:1", "Film", model)
         val job = maker.await()
