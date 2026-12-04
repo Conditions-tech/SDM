@@ -55,14 +55,20 @@ class MediaLibraryTest {
     }
 
     @Test
-    fun shortAudioIsHiddenButUnknownLengthsStay() {
-        val ringtone = song(1, "Ring", ms = 12_000)
-        val note = song(2, "Voice note", ms = 45_000)
-        val tune = song(3, "Song", ms = 200_000)
-        val unknown = song(4, "No length", ms = 0)
-        val all = listOf(ringtone, note, tune, unknown)
-        assertEquals(all, MediaLibrary.withoutShort(all, 0))
-        assertEquals(listOf(note, tune, unknown), MediaLibrary.withoutShort(all, 30))
-        assertEquals(listOf(tune, unknown), MediaLibrary.withoutShort(all, 60))
+    fun theFilterHidesSmallShortAndChosenFoldersButNeverUnknowns() {
+        val ringtone = song(1, "Ring", ms = 12_000, size = 300_000, folder = "Ringtones/")
+        val tiny = song(2, "Tiny", ms = 200_000, size = 50_000)
+        val tune = song(3, "Song", ms = 200_000, size = 5_000_000)
+        val unknown = song(4, "No length or size")
+        val voice = song(5, "Voice note", ms = 90_000, size = 900_000, folder = "WhatsApp Audio/")
+        val all = listOf(ringtone, tiny, tune, unknown, voice)
+        assertEquals(all, MediaFilter().apply(all))
+        assertEquals(listOf(ringtone, tune, unknown, voice), MediaFilter(bySize = true, minKb = 100).apply(all))
+        assertEquals(listOf(tiny, tune, unknown, voice), MediaFilter(byLength = true, minSeconds = 40).apply(all))
+        assertEquals(listOf(ringtone, tiny, tune, unknown), MediaFilter(hiddenFolders = setOf("WhatsApp Audio/")).apply(all))
+        assertEquals(listOf(Pair("Music/", 3), Pair("Ringtones/", 1), Pair("WhatsApp Audio/", 1)), MediaFilter.folders(all))
+        assertEquals("100 KB", MediaFilter.sizeLabel(100))
+        assertEquals("1.5 MB", MediaFilter.sizeLabel(1536))
+        assertEquals("2 MB", MediaFilter.sizeLabel(2048))
     }
 }

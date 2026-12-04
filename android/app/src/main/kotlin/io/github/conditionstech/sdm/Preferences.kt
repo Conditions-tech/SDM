@@ -1,6 +1,7 @@
 package io.github.conditionstech.sdm
 
 import android.content.Context
+import io.github.conditionstech.sdm.library.MediaFilter
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -22,13 +23,29 @@ class Preferences(context: Context) {
     var saveSubtitles by mutableStateOf(stored.getBoolean(SAVE_SUBTITLES, true))
         private set
 
-    /** Songs shorter than this are hidden from Music (0 = show all), like Mi Music's filter. */
-    var minSongSeconds by mutableStateOf(stored.getInt(MIN_SONG_SECONDS, 0))
+    /** Which songs and videos Music and Videos show (by size, length and folder). */
+    var mediaFilter by mutableStateOf(
+        MediaFilter(
+            bySize = stored.getBoolean(FILTER_BY_SIZE, false),
+            minKb = stored.getInt(FILTER_MIN_KB, 100),
+            byLength = stored.getBoolean(FILTER_BY_LENGTH, false),
+            minSeconds = stored.getInt(FILTER_MIN_SECONDS, 40),
+            hiddenFolders = stored.getStringSet(FILTER_HIDDEN_FOLDERS, emptySet()).orEmpty().toSet(),
+        ),
+    )
         private set
 
-    fun changeMinSongSeconds(seconds: Int) {
-        minSongSeconds = seconds.coerceIn(0, 600)
-        stored.edit().putInt(MIN_SONG_SECONDS, minSongSeconds).apply()
+    fun changeMediaFilter(filter: MediaFilter) {
+        val clean = filter.copy(
+            minKb = filter.minKb.coerceIn(0, MediaFilter.MAX_KB),
+            minSeconds = filter.minSeconds.coerceIn(0, MediaFilter.MAX_SECONDS),
+        )
+        mediaFilter = clean
+        stored.edit()
+            .putBoolean(FILTER_BY_SIZE, clean.bySize).putInt(FILTER_MIN_KB, clean.minKb)
+            .putBoolean(FILTER_BY_LENGTH, clean.byLength).putInt(FILTER_MIN_SECONDS, clean.minSeconds)
+            .putStringSet(FILTER_HIDDEN_FOLDERS, clean.hiddenFolders)
+            .apply()
     }
 
     fun changeSaveSubtitles(enabled: Boolean) {
@@ -60,7 +77,11 @@ class Preferences(context: Context) {
     private companion object {
         const val VIDEO_PAGES = "video_pages_enabled"
         const val SAVE_SUBTITLES = "save_subtitles"
-        const val MIN_SONG_SECONDS = "min_song_seconds"
+        const val FILTER_BY_SIZE = "filter_by_size"
+        const val FILTER_MIN_KB = "filter_min_kb"
+        const val FILTER_BY_LENGTH = "filter_by_length"
+        const val FILTER_MIN_SECONDS = "filter_min_seconds"
+        const val FILTER_HIDDEN_FOLDERS = "filter_hidden_folders"
         const val OS_KEY = "opensubtitles_key"
         const val OS_TOKEN = "opensubtitles_token"
         const val OS_USER = "opensubtitles_user"

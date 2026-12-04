@@ -28,6 +28,38 @@ data class MediaEntry(
     val albumOrUnknown: String get() = album?.takeUnless { it.isBlank() || it == "<unknown>" } ?: "Unknown album"
 }
 
+/**
+ * Which files Music and Videos show, like Mi Music's "Filter audio files": hide small files,
+ * short files and whole folders. A size or length Android doesn't know never hides a file.
+ */
+data class MediaFilter(
+    val bySize: Boolean = false,
+    val minKb: Int = 100,
+    val byLength: Boolean = false,
+    val minSeconds: Int = 40,
+    val hiddenFolders: Set<String> = emptySet(),
+) {
+    fun shows(entry: MediaEntry): Boolean = when {
+        bySize && entry.sizeBytes > 0 && entry.sizeBytes < minKb * 1024L -> false
+        byLength && entry.durationMs > 0 && entry.durationMs < minSeconds * 1000L -> false
+        else -> entry.folder !in hiddenFolders
+    }
+
+    fun apply(entries: List<MediaEntry>): List<MediaEntry> = entries.filter(::shows)
+
+    companion object {
+        const val MAX_KB = 2048 // 2 MB, as Mi Music's slider
+        const val MAX_SECONDS = 300 // 5 minutes
+
+        /** "100 KB", "1.5 MB" */
+        fun sizeLabel(kb: Int): String = if (kb < 1024) "$kb KB" else String.format(Locale.ROOT, "%.1f MB", kb / 1024.0).replace(".0 ", " ")
+
+        /** Every folder that holds media, with how many files, by folder path. */
+        fun folders(entries: List<MediaEntry>): List<Pair<String, Int>> =
+            entries.groupingBy { it.folder }.eachCount().toList().sortedBy { it.first.lowercase(Locale.ROOT) }
+    }
+}
+
 /** A group of songs shown as one row: an album, an artist or a folder. */
 data class MediaGroup(val name: String, val entries: List<MediaEntry>) {
     val durationMs: Long get() = entries.sumOf { it.durationMs }
@@ -62,13 +94,6 @@ object MediaLibrary {
             words.all { it in text }
         }
     }
-
-    /**
-     * Hides audio shorter than [minSeconds] (ringtones, voice notes). Files whose length
-     * Android doesn't know are kept: hiding them could hide real songs.
-     */
-    fun withoutShort(entries: List<MediaEntry>, minSeconds: Int): List<MediaEntry> =
-        if (minSeconds <= 0) entries else entries.filter { it.durationMs <= 0 || it.durationMs >= minSeconds * 1000L }
 
     /** "3:07", "1:02:03"; "" when unknown. */
     fun formatDuration(ms: Long): String {

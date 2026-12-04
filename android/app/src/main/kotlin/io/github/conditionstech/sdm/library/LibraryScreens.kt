@@ -71,11 +71,11 @@ fun MusicScreen(
     library: MediaStoreLibrary,
     playlists: Playlists,
     modifier: Modifier = Modifier,
-    minSeconds: Int = 0,
+    filter: MediaFilter = MediaFilter(),
     onPlay: (List<MediaEntry>, MediaEntry) -> Unit,
 ) {
     val songs by library.songs.collectAsState()
-    val all = remember(songs, minSeconds) { MediaLibrary.withoutShort(songs, minSeconds) }
+    val all = remember(songs, filter) { filter.apply(songs) }
     val lists by playlists.all.collectAsState()
     var openPlaylist by remember { mutableStateOf<Long?>(null) }
     var adding by remember { mutableStateOf<List<Long>?>(null) } // songs to add to a playlist
@@ -122,8 +122,9 @@ fun MusicScreen(
 
 /** The Videos tab (M17a): every video SDM can see, with thumbnails, search and sorting. */
 @Composable
-fun VideosScreen(library: MediaStoreLibrary, modifier: Modifier = Modifier, onPlay: (MediaEntry) -> Unit) {
-    val all by library.videos.collectAsState()
+fun VideosScreen(library: MediaStoreLibrary, modifier: Modifier = Modifier, filter: MediaFilter = MediaFilter(), onPlay: (MediaEntry) -> Unit) {
+    val videos by library.videos.collectAsState()
+    val all = remember(videos, filter) { filter.apply(videos) }
     var query by remember { mutableStateOf("") }
     var order by remember { mutableStateOf(SortOrder.NEWEST) }
     val shown = MediaLibrary.sorted(MediaLibrary.search(all, query), order)

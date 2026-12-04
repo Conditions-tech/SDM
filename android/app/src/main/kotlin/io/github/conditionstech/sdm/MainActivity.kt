@@ -1,5 +1,22 @@
 package io.github.conditionstech.sdm
 
+import io.github.conditionstech.sdm.library.MediaStoreLibrary
+import io.github.conditionstech.sdm.library.MediaFilter
+import io.github.conditionstech.sdm.library.MediaLibrary
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.foundation.layout.RowScope
+import androidx.compose.material3.Slider
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.Surface
+import androidx.compose.material3.IconButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import io.github.conditionstech.sdm.player.SubtitleException
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.foundation.verticalScroll
@@ -140,9 +157,9 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
     ) { padding ->
         Box(Modifier.padding(padding)) {
             when (tab) {
-                0 -> HomeScreen(app.downloads, app.conversions, app.preferences, shared, onSharedHandled)
-                1 -> TabPage("Music") { MusicScreen(app.library, app.playlists, minSeconds = app.preferences.minSongSeconds) { songs, song -> app.musicPlayer.play(songs, song) } }
-                else -> TabPage("Videos") { VideosScreen(app.library) { video -> context.startActivity(VideoPlayerActivity.intent(context, video.uri, video.id, video.title)) } }
+                0 -> HomeScreen(app.downloads, app.conversions, app.preferences, app.library, shared, onSharedHandled)
+                1 -> TabPage("Music") { MusicScreen(app.library, app.playlists, filter = app.preferences.mediaFilter) { songs, song -> app.musicPlayer.play(songs, song) } }
+                else -> TabPage("Videos") { VideosScreen(app.library, filter = app.preferences.mediaFilter) { video -> context.startActivity(VideoPlayerActivity.intent(context, video.uri, video.id, video.title)) } }
             }
         }
     }
@@ -197,6 +214,7 @@ fun HomeScreen(
     downloads: Downloads,
     conversions: Conversions,
     preferences: Preferences,
+    library: MediaStoreLibrary,
     shared: SharedLink? = null,
     onSharedHandled: () -> Unit = {},
 ) {
@@ -263,7 +281,7 @@ fun HomeScreen(
         }
     }
     if (showAbout) AboutDialog(onDismiss = { showAbout = false })
-    if (showSettings) SettingsDialog(preferences, onDismiss = { showSettings = false })
+    if (showSettings) SettingsDialog(preferences, library, onDismiss = { showSettings = false })
     converts?.let { item ->
         ConvertDialog(item, onDismiss = { converts = null }) { format ->
             conversions.start(ConvertInput(item.savedUri!!, item.savedName ?: item.fileName ?: "download"), format)
@@ -531,7 +549,7 @@ private fun ConversionRow(conversion: Conversion, conversions: Conversions) {
 
 /** Settings: video pages (M15b), off until the user accepts the notice. */
 @Composable
-private fun SettingsDialog(preferences: Preferences, onDismiss: () -> Unit) {
+private fun SettingsDialog(preferences: Preferences, library: MediaStoreLibrary, onDismiss: () -> Unit) {
     var notice by remember { mutableStateOf(false) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -551,20 +569,7 @@ private fun SettingsDialog(preferences: Preferences, onDismiss: () -> Unit) {
                     preferences::changeSaveSubtitles,
                 )
                 Spacer(Modifier.height(16.dp))
-                Text("Hide short audio in Music", style = MaterialTheme.typography.titleMedium)
-                Text(
-                    "Hides ringtones, voice notes and other clips shorter than this.",
-                    style = MaterialTheme.typography.bodySmall,
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf(0 to "Off", 30 to "30 s", 60 to "60 s").forEach { (seconds, label) ->
-                        FilterChip(
-                            selected = preferences.minSongSeconds == seconds,
-                            onClick = { preferences.changeMinSongSeconds(seconds) },
-                            label = { Text(label) },
-                        )
-                    }
-                }
+                MediaFilterSettings(preferences, library)
                 Spacer(Modifier.height(16.dp))
                 OpenSubtitlesSettings(preferences)
             }
@@ -675,5 +680,119 @@ private fun OpenSubtitlesSettings(preferences: Preferences) {
         ) { Text(if (busy) "Signing in…" else "Sign in") }
     }
     status?.let { Text(it, color = MaterialTheme.colorScheme.error, style = MaterialTheme.typography.bodySmall) }
+}
+
+/** "Filter audio files" (like Mi Music): by size, by length and by folder, for Music and Videos. */
+@Composable
+private fun MediaFilterSettings(preferences: Preferences, library: MediaStoreLibrary) {
+    val filter = preferences.mediaFilter
+    var choosingFolders by remember { mutableStateOf(false) }
+    Text("Filter audio and video files", style = MaterialTheme.typography.titleMedium, color = SdmColors.Sky)
+    Spacer(Modifier.height(8.dp))
+    SettingSwitch("By size", "Filter out small audio and video files", filter.bySize) {
+        preferences.changeMediaFilter(filter.copy(bySize = it))
+    }
+    if (filter.bySize) {
+        var kb by remember { mutableFloatStateOf(filter.minKb.toFloat()) }
+        Text("Hide files smaller than ${MediaFilter.sizeLabel(kb.toInt())}", style = MaterialTheme.typography.bodyMedium)
+        SliderRow("0 KB", "2 MB") {
+            Slider(
+                kb, { kb = it }, Modifier.weight(1f), valueRange = 0f..MediaFilter.MAX_KB.toFloat(),
+                onValueChangeFinished = { preferences.changeMediaFilter(preferences.mediaFilter.copy(minKb = kb.toInt())) },
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    SettingSwitch("By length", "Filter out short audio and video files", filter.byLength) {
+        preferences.changeMediaFilter(filter.copy(byLength = it))
+    }
+    if (filter.byLength) {
+        var seconds by remember { mutableFloatStateOf(filter.minSeconds.toFloat()) }
+        Text("Hide files shorter than ${MediaLibrary.formatDuration(seconds.toLong() * 1000).ifEmpty { "0:00" }}", style = MaterialTheme.typography.bodyMedium)
+        SliderRow("0 sec", "5 mins") {
+            Slider(
+                seconds, { seconds = it }, Modifier.weight(1f), valueRange = 0f..MediaFilter.MAX_SECONDS.toFloat(),
+                onValueChangeFinished = { preferences.changeMediaFilter(preferences.mediaFilter.copy(minSeconds = seconds.toInt())) },
+            )
+        }
+    }
+    Spacer(Modifier.height(12.dp))
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).clickable { choosingFolders = true }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f)) {
+            Text("By folder", style = MaterialTheme.typography.bodyLarge)
+            val hidden = filter.hiddenFolders.size
+            Text(
+                if (hidden == 0) "Choose folders to display" else "$hidden hidden",
+                style = MaterialTheme.typography.bodySmall,
+                color = SdmColors.Muted,
+            )
+        }
+        Text("\u203A", style = MaterialTheme.typography.headlineSmall, color = SdmColors.Muted)
+    }
+    if (choosingFolders) {
+        val songs by library.songs.collectAsState()
+        val videos by library.videos.collectAsState()
+        FolderChooser(MediaFilter.folders(songs + videos), filter.hiddenFolders, onDismiss = { choosingFolders = false }) { hidden ->
+            preferences.changeMediaFilter(preferences.mediaFilter.copy(hiddenFolders = hidden))
+            choosingFolders = false
+        }
+    }
+}
+
+@Composable
+private fun SliderRow(start: String, end: String, slider: @Composable RowScope.() -> Unit) {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(start, style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
+        slider()
+        Text(end, style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
+    }
+}
+
+private val FOLDER_COLOURS = listOf(Color(0xFF9B30FF), Color(0xFFFF3D6E), Color(0xFFF5A623), Color(0xFF2EC4B6), Color(0xFF4F8EF7))
+
+/** Every folder with music or videos; untick one to hide it. Nothing changes until the tick (top right). */
+@Composable
+private fun FolderChooser(folders: List<Pair<String, Int>>, hidden: Set<String>, onDismiss: () -> Unit, onDone: (Set<String>) -> Unit) {
+    var hiding by remember { mutableStateOf(hidden) }
+    Dialog(onDismissRequest = onDismiss, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        Surface(Modifier.fillMaxSize(), color = SdmColors.Background, contentColor = SdmColors.Text) {
+            Column(Modifier.windowInsetsPadding(WindowInsets.safeDrawing)) {
+                Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onDismiss) { Text("\u2039", style = MaterialTheme.typography.headlineMedium) }
+                    Text("Choose folders to display", style = MaterialTheme.typography.titleLarge, modifier = Modifier.weight(1f))
+                    // Folders that no longer exist are dropped from the hidden list.
+                    TextButton(onClick = { onDone(hiding.intersect(folders.map { it.first }.toSet())) }) { Text("Done") }
+                }
+                if (folders.isEmpty()) {
+                    Text("No music or videos found yet.", Modifier.padding(24.dp), color = SdmColors.Muted)
+                }
+                LazyColumn {
+                    itemsIndexed(folders) { index, (folder, count) ->
+                        val shown = folder !in hiding
+                        Row(
+                            Modifier.fillMaxWidth().clickable { hiding = if (shown) hiding + folder else hiding - folder }
+                                .padding(horizontal = 16.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Box(
+                                Modifier.size(52.dp).clip(RoundedCornerShape(10.dp)).background(FOLDER_COLOURS[index % FOLDER_COLOURS.size]),
+                                contentAlignment = Alignment.Center,
+                            ) { Icon(painterResource(R.drawable.ic_folder), null, tint = Color.White) }
+                            Spacer(Modifier.width(14.dp))
+                            Column(Modifier.weight(1f)) {
+                                Text(folder.trimEnd('/').substringAfterLast('/').ifEmpty { "Phone storage" }, style = MaterialTheme.typography.bodyLarge, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$count", style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
+                                Text("/storage/emulated/0/$folder", style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            }
+                            Checkbox(checked = shown, onCheckedChange = { hiding = if (it) hiding - folder else hiding + folder })
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
