@@ -160,7 +160,7 @@ class Downloads(
 
             override fun onProgress(receivedBytes: Long, totalBytes: Long?) {
                 val speed = progress.sample(receivedBytes) ?: return // at most a few times a second
-                change(id) { it.copy(receivedBytes = receivedBytes, totalBytes = totalBytes, bytesPerSecond = speed) }
+                change(id) { it.copy(receivedBytes = receivedBytes, totalBytes = totalBytes, bytesPerSecond = speed, stage = null) }
             }
 
             override fun onPartial(partial: PartialDownload) {
@@ -182,6 +182,7 @@ class Downloads(
                     Finished(it.file, it.file.name, it.size, it.verifiedComplete, it.contentType)
                 }
             }
+            stage(id, "Saving to Download/SDM…")
             val saved = try {
                 withContext(Dispatchers.IO) { publisher.publish(result.file, result.name, result.contentType) }
             } catch (e: IOException) {
@@ -208,6 +209,7 @@ class Downloads(
                     partial = null,
                     connections = 0,
                     bytesPerSecond = null,
+                    stage = null,
                 )
             }
             done?.let(onFinished)
@@ -296,12 +298,23 @@ class Downloads(
             result.file
         }
         val output = File(workDir, "video-$id-${clock()}.${choice.extension}.sdmpart")
+        // The bytes are all in; joining or converting can take a while on a long video, and a
+        // falling speed would look like a stuck download (owner's report).
+        stage(id, when {
+            choice == VideoChoice.MP3 -> "Making the MP3…"
+            choice.audioOnly -> "Saving the sound…"
+            plan.audio != null -> "Joining video and sound…"
+            else -> "Saving…"
+        })
         when {
             choice.audioOnly -> tools.audio(files.last(), if (choice == VideoChoice.MP3) ConvertFormat.MP3 else ConvertFormat.M4A, output)
             plan.audio != null -> tools.merge(files[0], files[1], output)
             else -> files[0].copyTo(output)
         }
-        val subtitles = if (choice.audioOnly || !wantSubtitles()) emptyList() else captions(id, info)
+        val subtitles = if (choice.audioOnly || !wantSubtitles()) emptyList() else {
+            stage(id, "Getting English subtitles…")
+            captions(id, info)
+        }
         return Finished(output, name, output.length(), verified = true, contentType = null, subtitles = subtitles)
     }
 
@@ -324,6 +337,10 @@ class Downloads(
         }
     }
 
+    private fun stage(id: Long, text: String) {
+        change(id) { it.copy(stage = text, bytesPerSecond = null, connections = 0) }
+    }
+
     /** Deletes a video page's stream files and partial files (SDM's own only). */
     private fun forgetVideo(id: Long) {
         val progress = synchronized(lock) { videoProgress.remove(id) } ?: return
@@ -335,7 +352,7 @@ class Downloads(
         val failed = change(id, store = true) {
             // The engine keeps the partial file only when the server can resume.
             val keep = it.partial?.takeIf { p -> p.partFile.isFile }
-            it.copy(state = DownloadState.FAILED, error = message, partial = keep, connections = 0, bytesPerSecond = null)
+            it.copy(state = DownloadState.FAILED, error = message, partial = keep, connections = 0, bytesPerSecond = null, stage = null)
         }
         failed?.let(onFinished)
     }

@@ -458,7 +458,7 @@ internal fun statusLine(item: DownloadItem): String {
     }
     return when (item.state) {
         DownloadState.QUEUED -> "Waiting"
-        DownloadState.DOWNLOADING -> if (item.videoChoice != null && item.fileName == null) "Reading the video page…" else buildList {
+        DownloadState.DOWNLOADING -> if (item.stage != null) "${item.stage} · $size" else if (item.videoChoice != null && item.fileName == null) "Reading the video page…" else buildList {
             add(if (item.connections > 1) "Downloading · ${item.connections} connections" else "Downloading")
             add(size)
             item.bytesPerSecond?.takeIf { it > 0 }?.let { add(Units.formatSpeed(it)) }

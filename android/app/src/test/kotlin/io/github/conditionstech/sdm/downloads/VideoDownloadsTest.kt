@@ -101,11 +101,18 @@ class VideoDownloadsTest {
                 """"captions":[{"lang":"en","ext":"vtt","url":"$base/captions.vtt","auto":true},{"lang":"en","ext":"vtt","url":"ftp://x/y.vtt","auto":false}]}"""
         }
 
-        override suspend fun merge(video: File, audio: File, output: File) = output.writeBytes(video.readBytes() + audio.readBytes())
+        override suspend fun merge(video: File, audio: File, output: File) {
+            merging.countDown()
+            mergeMayFinish.await(5, TimeUnit.SECONDS)
+            output.writeBytes(video.readBytes() + audio.readBytes())
+        }
 
         override suspend fun audio(source: File, format: ConvertFormat, output: File) =
             output.writeBytes(format.name.toByteArray() + source.readBytes())
     }
+
+    private val merging = java.util.concurrent.CountDownLatch(1)
+    private var mergeMayFinish = java.util.concurrent.CountDownLatch(0)
 
     private val savedSubtitles = CopyOnWriteArrayList<Pair<String, List<Captions.Cue>>>()
 
@@ -119,6 +126,19 @@ class VideoDownloadsTest {
 
     private fun Downloads.waitFor(id: Long, predicate: (DownloadItem) -> Boolean): DownloadItem = runBlocking {
         withTimeout(10_000) { items.first { list -> list.any { it.id == id && predicate(it) } } }.first { it.id == id }
+    }
+
+    @Test
+    fun whileJoiningTheListSaysSoInsteadOfAFallingSpeed() {
+        mergeMayFinish = java.util.concurrent.CountDownLatch(1)
+        val list = downloads()
+        val id = list.add("$base/watch?v=9", VideoChoice.P720)
+        assertTrue(merging.await(5, TimeUnit.SECONDS))
+        val joining = list.waitFor(id) { it.stage != null }
+        assertEquals("Joining video and sound…", joining.stage)
+        assertEquals(null, joining.bytesPerSecond)
+        mergeMayFinish.countDown()
+        assertEquals(null, list.waitFor(id) { it.state == DownloadState.COMPLETED }.stage)
     }
 
     @Test

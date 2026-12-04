@@ -25,6 +25,8 @@ data class DownloadItem(
     // Live only, never stored:
     val connections: Int = 0,
     val bytesPerSecond: Double? = null,
+    /** After the bytes are in: "Joining video and sound…" and so on (shown instead of a speed). */
+    val stage: String? = null,
 ) {
     val active: Boolean get() = state == DownloadState.QUEUED || state == DownloadState.DOWNLOADING
 }
