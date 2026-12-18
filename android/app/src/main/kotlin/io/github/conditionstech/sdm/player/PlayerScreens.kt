@@ -397,25 +397,25 @@ private fun SleepTimerDialog(timer: SleepTimer, state: SleepState, onDismiss: ()
 }
 
 /**
- * The music's loudness right now (0..1), smoothed: rises fast on a beat, falls slowly. 0 while
+ * The music's beat right now (0..1), smoothed: jumps up on a beat, falls softly. 0 while
  * paused or for songs [Loudness] can't measure.
  */
 @Composable
-fun rememberBeat(player: MusicPlayer): Float {
+fun rememberBeat(player: MusicPlayer): () -> Float {
     val context = androidx.compose.ui.platform.LocalContext.current
     val now by player.nowPlaying.collectAsState()
     val levels by androidx.compose.runtime.produceState<FloatArray?>(null, now.uri) {
         value = now.uri?.let { uri -> kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Loudness.of(context, uri) } }
     }
-    var beat by remember { mutableFloatStateOf(0f) }
+    val beat = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(levels, now.isPlaying) {
         val loud = levels
         while (true) {
             androidx.compose.runtime.withFrameMillis { }
             val target = if (loud != null && now.isPlaying) loud.getOrElse((player.positionMs() / Loudness.STEP_MS).toInt()) { 0f } else 0f
-            beat += (target - beat) * if (target > beat) 0.5f else 0.1f
-            if (target == 0f && beat < 0.01f) { beat = 0f; break }
+            beat.floatValue += (target - beat.floatValue) * if (target > beat.floatValue) 0.6f else 0.07f
+            if (!now.isPlaying && beat.floatValue < 0.01f) { beat.floatValue = 0f; break }
         }
     }
-    return beat
+    return { beat.floatValue }
 }

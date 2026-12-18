@@ -37,8 +37,8 @@ interface SpeechEngine {
     /** Hands over the sound in pieces (16 kHz mono) with where each starts. */
     fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit)
 
-    /** One piece to text, or null if cancelled. Returns WhisperText's input. */
-    fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray?
+    /** One piece to text, or null if cancelled; [language] is a code ("bn") or "auto". Returns WhisperText's input. */
+    fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray?
 
     fun release() {}
 }
@@ -63,11 +63,11 @@ class SubtitleMaker(
     private var worker: Job? = null
 
     /** Starts unless a job is already running; false if one is. */
-    fun start(uri: String, key: String, title: String, model: WhisperModel, forLyrics: Boolean = false): Boolean {
+    fun start(uri: String, key: String, title: String, model: WhisperModel, forLyrics: Boolean = false, language: String = "auto"): Boolean {
         if (state.value?.running == true) return false
         cancelled = false
         state.value = SubtitleJob(key, title, model, SubtitleJob.Phase.DOWNLOADING_MODEL, forLyrics = forLyrics)
-        worker = scope.launch(Dispatchers.Default) { run(uri, key, model, forLyrics) }
+        worker = scope.launch(Dispatchers.Default) { run(uri, key, model, forLyrics, language) }
         return true
     }
 
@@ -85,7 +85,7 @@ class SubtitleMaker(
         state.value = state.value?.let(change)
     }
 
-    private suspend fun run(uri: String, key: String, model: WhisperModel, forLyrics: Boolean) {
+    private suspend fun run(uri: String, key: String, model: WhisperModel, forLyrics: Boolean, language: String) {
         try {
             if (!models.has(model)) {
                 models.install(model) { received, total ->
@@ -96,6 +96,8 @@ class SubtitleMaker(
             update { it.copy(phase = SubtitleJob.Phase.LISTENING, progress = 0f) }
             val duration = engine.durationMs(uri).coerceAtLeast(1)
             val cues = mutableListOf<Captions.Cue>()
+            var nonsense = 0
+            fun sensible(heard: List<Captions.Cue>) = if (forLyrics) heard.filter { LyricSense.makesSense(it.text, language) } else heard
             // 5-minute pieces: Whisper always works on 30 s windows, so shorter pieces cost more in all, and
             // each piece may pick a different script for the same language (measured on a song, 2026-12-04).
             engine.decode(uri, 300, { cancelled }) { samples, startMs ->
@@ -107,11 +109,22 @@ class SubtitleMaker(
                     }
 
                     override fun isCancelled() = cancelled
+
+                    private val early = mutableListOf<Captions.Cue>()
+
+                    override fun onText(lines: ByteArray) { // lyrics appear as they are heard
+                        if (!forLyrics) return
+                        early += sensible(WhisperText.parse(lines, offsetMs = startMs).cues)
+                        Lyrics.fromCues(cues + early, WHISPER)?.let { lyrics?.save(key, it) } ?: return
+                        update { it.copy(savedPieces = it.savedPieces + 1) }
+                    }
                 }
-                val answer = engine.transcribe(models.file(model), samples, !forLyrics, listener)
+                val answer = engine.transcribe(models.file(model), samples, !forLyrics, language, listener)
                     ?: throw CancellationException("stopped")
                 val heard = WhisperText.parse(answer, offsetMs = startMs)
-                cues += heard.cues
+                val kept = sensible(heard.cues)
+                nonsense += heard.cues.size - kept.size
+                cues += kept
                 val saved = if (forLyrics) {
                     Lyrics.fromCues(cues, WHISPER)?.also { lyrics?.save(key, it) } != null
                 } else {
@@ -120,6 +133,10 @@ class SubtitleMaker(
                 update { job ->
                     job.copy(language = job.language.ifEmpty { heard.language }, savedPieces = job.savedPieces + if (saved) 1 else 0)
                 }
+            }
+            if (forLyrics && nonsense > cues.size) { // mostly nonsense: the few other lines aren't to be trusted either
+                lyrics?.delete(key)
+                throw SubtitleException("Whisper couldn't make out the words of this song. A .lrc file from the internet works best here.")
             }
             update {
                 if (cues.isEmpty()) {
@@ -143,4 +160,7 @@ class SubtitleMaker(
 }
 
 /** Shown under lyrics Whisper wrote. */
-const val WHISPER = "Whisper (on this phone)"
+const val WHISPER = "Whisper on this phone"
+
+/** The same from SDM 1.2.0, whose LRCLIB search missed many songs: those are looked up once more. */
+const val OLD_WHISPER = "Whisper (on this phone)"

@@ -4,6 +4,9 @@ package io.github.conditionstech.sdm.player
 interface WhisperListener {
     fun onProgress(percent: Int)
     fun isCancelled(): Boolean
+
+    /** Lines just heard, in [WhisperText.parse]'s form, while the rest is still being written. */
+    fun onText(lines: ByteArray) {}
 }
 
 /**
@@ -21,7 +24,7 @@ object WhisperNative {
     external fun free(handle: Long)
 
     /** UTF-8 lines for [WhisperText.parse], or null if it failed or was cancelled. */
-    external fun transcribe(handle: Long, samples: FloatArray, threads: Int, translate: Boolean, maxLineChars: Int, listener: WhisperListener): ByteArray?
+    external fun transcribe(handle: Long, samples: FloatArray, threads: Int, translate: Boolean, language: String, maxLineChars: Int, listener: WhisperListener): ByteArray?
 }
 
 /** whisper.cpp's answer read as subtitle cues. Plain Kotlin, tested on the PC. */

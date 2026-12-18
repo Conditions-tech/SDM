@@ -9,6 +9,7 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.RadioButton
@@ -80,9 +82,19 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
 
     LaunchedEffect(key, reload) {
         state = withContext(Dispatchers.IO) { findLyrics(app, key, now) }
+        // The next song's lyrics too (only while Lyrics is open), so they are there at once.
+        val next = app.musicPlayer.upcoming()
+        val nextId = next?.mediaId
+        if (nextId != null && nextId != mediaId) {
+            withContext(Dispatchers.IO) { findLyrics(app, SubtitleStore.keyFor(nextId), next) }
+        }
     }
     LaunchedEffect(writing?.savedPieces) {
         if ((writing?.savedPieces ?: 0) > 0) app.lyrics.load(key)?.let { state = LyricsState.Found(it) }
+    }
+    LaunchedEffect(writing?.phase) {
+        val ended = writing?.takeIf { it.phase == SubtitleJob.Phase.FAILED || it.phase == SubtitleJob.Phase.CANCELLED } ?: return@LaunchedEffect
+        if (app.lyrics.load(key) == null) state = LyricsState.Missing(ended.message ?: "Whisper stopped.")
     }
     val pickLrc = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
         if (uri != null) scope.launch {
@@ -123,7 +135,7 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
                 Spacer(Modifier.height(16.dp))
                 if (writing?.running != true) TextButton(onClick = { askWhisper = true }) { Text("Write lyrics with Whisper") }
                 TextButton(onClick = { pickLrc.launch(arrayOf("*/*")) }) { Text("Load a .lrc file") }
-                TextButton(onClick = { state = LyricsState.Looking; reload++ }) { Text("Search again") }
+                TextButton(onClick = { app.lyrics.delete(key); state = LyricsState.Looking; reload++ }) { Text("Search again") }
             }
             is LyricsState.Found -> {
                 LyricsLines(shown.lyrics, positionMs, onSeek, onEdit = { index, text ->
@@ -148,8 +160,8 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
                         }
                     }
                     if (writing?.running != true) {
-                        TextButton(onClick = { app.lyrics.delete(key); state = LyricsState.Missing("Lyrics deleted.") }) {
-                            Text("Delete", style = MaterialTheme.typography.labelSmall)
+                        TextButton(onClick = { app.lyrics.reject(key); state = LyricsState.Missing("Those lyrics are gone. Try another way:") }) {
+                            Text("Wrong?", style = MaterialTheme.typography.labelSmall)
                         }
                     }
                 }
@@ -159,10 +171,11 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
     if (askWhisper) {
         WriteLyricsDialog(
             hasModel = app.whisperModels::has,
+            title = now.title,
             onDismiss = { askWhisper = false },
-            onStart = { model ->
+            onStart = { model, language ->
                 askWhisper = false
-                if (app.subtitleMaker.start(now.uri, key, now.title, model, forLyrics = true)) {
+                if (app.subtitleMaker.start(now.uri, key, now.title, model, forLyrics = true, language = language)) {
                     DownloadService.start(context)
                     state = LyricsState.Missing("Whisper is listening. Lines appear here as they are written.")
                 } else {
@@ -175,7 +188,9 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
 
 /** Saved → in the file → LRCLIB; what's found is saved for next time. */
 private suspend fun findLyrics(app: SdmApplication, key: String, now: NowPlaying): LyricsState {
-    app.lyrics.load(key)?.let { return LyricsState.Found(it) }
+    val saved = app.lyrics.load(key)
+    if (saved != null && saved.source != OLD_WHISPER) return LyricsState.Found(saved)
+    if (app.lyrics.isRejected(key)) return LyricsState.Missing("No lyrics for this song yet.")
     val inFile = runCatching {
         app.contentResolver.openInputStream(Uri.parse(now.uri))?.use { Id3Lyrics.read(it) }
     }.getOrNull()?.let { Lyrics.parse(it, "the song file") }
@@ -188,11 +203,14 @@ private suspend fun findLyrics(app: SdmApplication, key: String, now: NowPlaying
         if (online != null) {
             app.lyrics.save(key, online)
             LyricsState.Found(online)
+        } else if (saved != null) {
+            app.lyrics.save(key, saved.copy(source = WHISPER)) // looked up once more: keep Whisper's
+            LyricsState.Found(saved)
         } else {
             LyricsState.Missing("No lyrics found for this song.")
         }
     } catch (e: SubtitleException) {
-        LyricsState.Missing(e.message ?: "Couldn't search for lyrics.")
+        if (saved != null) LyricsState.Found(saved) else LyricsState.Missing(e.message ?: "Couldn't search for lyrics.")
     }
 }
 
@@ -240,7 +258,8 @@ private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
 }
 
 @Composable
-private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, onDismiss: () -> Unit, onStart: (WhisperModel) -> Unit) {
+private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, title: String, onDismiss: () -> Unit, onStart: (WhisperModel, String) -> Unit) {
+    var language by remember { mutableStateOf(LyricLanguage.guess(title)) }
     var model by remember { mutableStateOf(WhisperModel.ALL.firstOrNull(hasModel) ?: WhisperModel.BASE) }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -253,6 +272,17 @@ private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, onDismiss: ()
                     style = MaterialTheme.typography.bodyMedium,
                 )
                 Spacer(Modifier.height(12.dp))
+                Text("The song's language", style = MaterialTheme.typography.titleSmall)
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    LyricLanguage.entries.forEach { option ->
+                        FilterChip(selected = language == option, onClick = { language = option }, label = { Text(option.label) })
+                    }
+                }
+                if (language == LyricLanguage.BANGLA) {
+                    Text("Whisper often can't understand Bangla singing. If it can't, SDM says so instead of showing wrong words.",
+                        style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
+                }
+                Spacer(Modifier.height(12.dp))
                 WhisperModel.ALL.forEach { option ->
                     Row(Modifier.fillMaxWidth().clickable { model = option }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = model == option, onClick = { model = option })
@@ -263,7 +293,7 @@ private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, onDismiss: ()
                 }
             }
         },
-        confirmButton = { TextButton(onClick = { onStart(model) }) { Text("Start") } },
+        confirmButton = { TextButton(onClick = { onStart(model, language.code) }) { Text("Start") } },
         dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
     )
 }

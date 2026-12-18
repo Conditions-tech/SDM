@@ -2,11 +2,7 @@ package io.github.conditionstech.sdm.player
 
 import android.content.ComponentName
 import android.content.Context
-import android.net.Uri
-import android.os.Bundle
 import androidx.core.content.ContextCompat
-import androidx.media3.common.MediaItem
-import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
 import androidx.media3.session.MediaController
 import androidx.media3.session.SessionToken
@@ -65,25 +61,21 @@ class MusicPlayer(private val context: Context) {
     /** Plays [songs] in order, starting at [start]. */
     fun play(songs: List<MediaEntry>, start: MediaEntry) = connected { player ->
         val items = songs.map { song ->
-            MediaItem.Builder()
-                .setMediaId(song.id.toString())
-                .setUri(Uri.parse(song.uri))
-                .setMediaMetadata(
-                    MediaMetadata.Builder()
-                        .setTitle(song.title)
-                        .setArtist(song.artistOrUnknown)
-                        .setAlbumTitle(song.albumOrUnknown)
-                        .setExtras(Bundle().apply { putString(SONG_URI, song.uri) })
-                        .build(),
-                )
-                .build()
+            QueuedSong(song.id.toString(), song.uri, song.title, song.artistOrUnknown, song.albumOrUnknown, song.durationMs).toItem()
         }
         player.setMediaItems(items, songs.indexOf(start).coerceAtLeast(0), 0)
         player.prepare()
         player.play()
     }
 
-    fun toggle() = connected { if (it.isPlaying) it.pause() else it.play() }
+    fun toggle() = connected {
+        if (it.isPlaying) {
+            it.pause()
+        } else {
+            if (it.playbackState == Player.STATE_IDLE) it.prepare() // the last queue, after a restart
+            it.play()
+        }
+    }
     fun next() = connected { it.seekToNextMediaItem() }
     fun previous() = connected { it.seekToPrevious() } // back to the start first, like most players
     fun seekTo(ms: Long) = connected { it.seekTo(ms) }
@@ -102,7 +94,12 @@ class MusicPlayer(private val context: Context) {
     /** Where the song is now; the screens ask a few times a second while visible. */
     fun positionMs(): Long = controller?.currentPosition ?: 0
 
-    /** Reconnects to music that is still playing (after the screen was closed). */
+    /** The song after this one, so its lyrics can be ready in time; null at the end. */
+    fun upcoming(): NowPlaying? = controller?.let { player ->
+        player.nextMediaItemIndex.takeIf { it in 0 until player.mediaItemCount }?.let { player.getMediaItemAt(it).toSong() }
+    }?.let { NowPlaying(it.title, it.artist, it.album, durationMs = it.durationMs, mediaId = it.id.toLongOrNull(), uri = it.uri) }
+
+    /** Reconnects to music that is still playing, or brings back the last queue, paused. */
     fun reconnect() = connected { }
 
     private fun publish(player: Player) {
@@ -112,7 +109,7 @@ class MusicPlayer(private val context: Context) {
             artist = metadata.artist?.toString().orEmpty(),
             album = metadata.albumTitle?.toString().orEmpty(),
             isPlaying = player.isPlaying,
-            durationMs = player.duration.coerceAtLeast(0),
+            durationMs = player.duration.takeIf { it > 0 } ?: metadata.extras?.getLong(SONG_MS) ?: 0,
             shuffle = player.shuffleModeEnabled,
             repeatMode = player.repeatMode,
             index = player.currentMediaItemIndex,
@@ -122,5 +119,3 @@ class MusicPlayer(private val context: Context) {
         )
     }
 }
-
-private const val SONG_URI = "sdm.song_uri"

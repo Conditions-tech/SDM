@@ -6,6 +6,20 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+### SDM for Android
+
+- Music remembers the last queue, song and place after SDM is closed, and keeps Repeat and Shuffle.
+- Lyrics: songs saved from video pages are found much more often (titles with "__", both
+  Bangla and English names, "slowed" versions), in Bengali letters when LRCLIB.net has them.
+  A song that only shares its name with another no longer gets that song's lyrics.
+- Lyrics come sooner: searches run at once, the next song's are looked up while Lyrics is open,
+  and Whisper's lines appear as they are heard. "Wrong?" drops lyrics that don't fit.
+- Whisper lyrics: choose the song's language (guessed from the title). Nonsense lines (wrong
+  letters, one sound repeated) are dropped, and when the song can't be understood, as often
+  with Bangla, SDM says so instead of showing wrong words.
+- The music notification shows the song's cover (or SDM's blue tile), so it isn't plain white.
+- The glow travels round all four edges of the screen and pulses with the drums.
+
 ## [android-1.2.0] - 2026-12-04
 
 SDM for Android 1.2.0 (M18d Whisper subtitles, lyrics, themes).

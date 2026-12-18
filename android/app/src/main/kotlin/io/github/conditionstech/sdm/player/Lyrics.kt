@@ -197,8 +197,20 @@ class LyricsStore(private val directory: File) {
         }
     }
 
+    /** The user said these lyrics are wrong: they are gone and not looked up again by themselves. */
+    fun reject(key: String) {
+        directory.mkdirs()
+        file(key).writeText(REJECTED)
+    }
+
+    fun isRejected(key: String): Boolean = file(key).let { it.isFile && it.length() < 64 && it.readText() == REJECTED }
+
     fun delete(key: String) {
         file(key).delete()
+    }
+
+    private companion object {
+        const val REJECTED = "#source:rejected\n"
     }
 
     private fun sha1(text: String): String =

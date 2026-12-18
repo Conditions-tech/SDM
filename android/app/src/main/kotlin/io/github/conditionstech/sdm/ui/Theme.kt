@@ -168,34 +168,41 @@ fun SdmTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) 
 }
 
 /**
- * A slow, soft glow of the theme's colours drifting behind the screen titles and fading into
- * the background (owner's request). Our own take on a common moving-gradient style; Android's
- * "Remove animations" setting stops it.
+ * A soft glow of the theme's colours that travels round all four edges of the screen and swells
+ * with the music's [beat] (0..1), leaving the middle calm for reading (owner's request). Our own
+ * take on a common moving-gradient style; Android's "Remove animations" setting stops it.
  */
 @Composable
-fun MovingGlow(modifier: Modifier = Modifier, beat: Float = 0f) {
+fun MovingGlow(modifier: Modifier = Modifier, beat: () -> Float = { 0f }) {
     val colors = SdmColors.Glow
     val background = SdmColors.Background
     val motion = rememberInfiniteTransition(label = "glow")
-    fun drift(ms: Int) = infiniteRepeatable<Float>(tween(ms, easing = LinearEasing), RepeatMode.Reverse)
-    val a by motion.animateFloat(0f, 1f, drift(6_000), label = "a")
-    val b by motion.animateFloat(0f, 1f, drift(8_000), label = "b")
-    val c by motion.animateFloat(0f, 1f, drift(11_000), label = "c")
+    val turn by motion.animateFloat(0f, 1f, infiniteRepeatable(tween(24_000, easing = LinearEasing)), label = "turn")
     Canvas(modifier.clipToBounds()) {
-        val pulse = 1f + 0.35f * beat // the music's loudness makes the colours swell
+        val now = beat() // read while drawing, so a beat redraws the glow and nothing else
         val w = size.width
         val h = size.height
-        fun blob(color: Color, x: Float, y: Float, radius: Float) {
-            val r = radius * pulse
-            val c = color.copy(alpha = (color.alpha * (0.85f + 0.4f * beat)).coerceAtMost(1f))
-            drawCircle(Brush.radialGradient(listOf(c, c.copy(alpha = 0f)), Offset(x, y), r), r, Offset(x, y))
+        val edge = 2 * (w + h)
+        val radius = maxOf(w, h) * 0.24f * (1f + 0.5f * now)
+        repeat(GLOWS) { index ->
+            // A point this far round the screen's edge: top, right, bottom, left.
+            val at = ((turn + index.toFloat() / GLOWS) % 1f) * edge
+            val centre = when {
+                at < w -> Offset(at, 0f)
+                at < w + h -> Offset(w, at - w)
+                at < 2 * w + h -> Offset(2 * w + h - at, h)
+                else -> Offset(0f, edge - at)
+            }
+            val base = colors[index % colors.size]
+            val color = base.copy(alpha = (base.alpha * (0.6f + 0.6f * now)).coerceAtMost(1f))
+            drawCircle(Brush.radialGradient(listOf(color, color.copy(alpha = 0f)), centre, radius), radius, centre)
         }
-        blob(colors[0], w * (0.05f + 0.8f * a), h * (0.7f - 0.5f * c), w * 0.8f)
-        blob(colors[1], w * (1.0f - 0.9f * b), h * (0.15f + 0.5f * a), w * 0.7f)
-        blob(colors[2], w * (0.2f + 0.7f * c), h * (0.05f + 0.6f * b), w * 0.6f)
-        drawRect(Brush.verticalGradient(listOf(background.copy(alpha = 0f), background), startY = h * 0.45f, endY = h))
+        val middle = Offset(w / 2, h / 2)
+        drawRect(Brush.radialGradient(listOf(background.copy(alpha = 0.5f), background.copy(alpha = 0f)), middle, w * 0.7f))
     }
 }
+
+private const val GLOWS = 9 // three of each colour, spread evenly round the edge
 
 /** The big screen titles ("Music", "Videos", "Downloads"). */
 val ScreenTitle = TextStyle(fontSize = 32.sp, fontWeight = FontWeight.Bold, letterSpacing = (-0.8).sp)
