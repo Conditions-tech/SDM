@@ -4,8 +4,8 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
+import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.net.Uri
 import android.util.Size
@@ -18,8 +18,8 @@ import java.util.concurrent.Executors
 
 /**
  * The picture for the music notification, the lock screen and Xiaomi's island: the song's own
- * cover, or SDM's blue tile with a note. The phone colours its music panel from this picture;
- * without one the panel was plain white (owner's report, 2026-12-19).
+ * cover, or a tile in the glow's colours with a note. The phone draws the panel around it; on
+ * HyperOS that stays plain dark, whatever the picture (seen on the owner's phone, 2026-12-19).
  */
 @UnstableApi
 class SongCovers(private val context: Context) : BitmapLoader {
@@ -46,8 +46,12 @@ class SongCovers(private val context: Context) : BitmapLoader {
         val bitmap = Bitmap.createBitmap(PIXELS, PIXELS, Bitmap.Config.ARGB_8888)
         val canvas = Canvas(bitmap)
         val size = PIXELS.toFloat()
-        val paint = Paint().apply { shader = LinearGradient(0f, 0f, size, size, TOP, BOTTOM, Shader.TileMode.CLAMP) }
-        canvas.drawRect(0f, 0f, size, size, paint)
+        canvas.drawColor(BACK)
+        for ((x, y, color) in CLOUDS) { // the app's glow, standing still
+            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+            paint.shader = RadialGradient(x * size, y * size, size * 0.8f, color, color and 0x00FFFFFF, Shader.TileMode.CLAMP)
+            canvas.drawRect(0f, 0f, size, size, paint)
+        }
         context.getDrawable(R.drawable.ic_tab_music)?.mutate()?.let {
             it.setTint(android.graphics.Color.WHITE)
             it.setBounds(PIXELS / 4, PIXELS / 4, PIXELS * 3 / 4, PIXELS * 3 / 4)
@@ -58,7 +62,14 @@ class SongCovers(private val context: Context) : BitmapLoader {
 
     private companion object {
         const val PIXELS = 512
-        const val TOP = 0xFF1D4ED8.toInt()
-        const val BOTTOM = 0xFF0B1228.toInt()
+        const val BACK = 0xFF0A0A12.toInt()
+
+        /** Where each colour sits (0..1), a little brighter than in the app: the tile is small. */
+        val CLOUDS = listOf(
+            Triple(0.05f, 0.1f, 0xFF2459F0.toInt()),
+            Triple(1f, 0.05f, 0xFFB0308F.toInt()),
+            Triple(0.05f, 1f, 0xFF0FA3BF.toInt()),
+            Triple(1f, 1f, 0xFF6A35E8.toInt()),
+        )
     }
 }

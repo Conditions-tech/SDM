@@ -17,7 +17,7 @@ while SDM is in 0.x.
 - Whisper lyrics: choose the song's language (guessed from the title). Nonsense lines (wrong
   letters, one sound repeated) are dropped, and when the song can't be understood, as often
   with Bangla, SDM says so instead of showing wrong words.
-- The music notification shows the song's cover (or SDM's blue tile), so it isn't plain white.
+- The music notification shows the song's cover (or a tile in the glow's colours), so it isn't plain white.
 - The glow is now big clouds of colour that fill the whole screen and blend, brighter and
   quicker on the beat, with see-through cards and bars over them.
 
