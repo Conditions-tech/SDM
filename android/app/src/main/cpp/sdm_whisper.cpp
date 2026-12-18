@@ -1,6 +1,8 @@
 // SDM's bridge to whisper.cpp (M18d, ADR-0027). Kotlin hands over 16 kHz mono audio and gets
 // back the spoken text with times. Everything here runs on the caller's (background) thread.
 #include <jni.h>
+#include <sched.h>
+#include <fstream>
 #include <string>
 #include <thread>
 #include "whisper.h"
@@ -62,6 +64,38 @@ void heard(whisper_context *ctx, whisper_state *, int added, void *data) {
     cb->env->DeleteLocalRef(text);
 }
 
+// Keeps whisper.cpp on the phone's fast cores: its threads wait for each other, so a slow core
+// holds all of them back (a song: 43 s on 6 mixed cores, 33 s on the 4 fast ones, 2026-12-19).
+class FastCores {
+public:
+    FastCores() {
+        if (sched_getaffinity(0, sizeof(before), &before) != 0) return;
+        long slowest = 0;
+        long speed[CPU_SETSIZE] = {};
+        for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+            if (!CPU_ISSET(cpu, &before)) continue;
+            std::ifstream file("/sys/devices/system/cpu/cpu" + std::to_string(cpu) + "/cpufreq/cpuinfo_max_freq");
+            if (!(file >> speed[cpu])) return;
+            if (slowest == 0 || speed[cpu] < slowest) slowest = speed[cpu];
+        }
+        cpu_set_t fast;
+        CPU_ZERO(&fast);
+        int found = 0;
+        for (int cpu = 0; cpu < CPU_SETSIZE; ++cpu) {
+            if (speed[cpu] > slowest) { CPU_SET(cpu, &fast); ++found; }
+        }
+        // Threads started from this one stay on the same cores.
+        if (found >= 3 && sched_setaffinity(0, sizeof(fast), &fast) == 0) count = found;
+    }
+    ~FastCores() {
+        if (count > 0) sched_setaffinity(0, sizeof(before), &before);
+    }
+    int count = 0;  // 0: not known or not allowed, nothing changed
+
+private:
+    cpu_set_t before{};
+};
+
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
@@ -99,7 +133,8 @@ Java_io_github_conditionstech_sdm_player_WhisperNative_transcribe(
     if (whisper_lang_id(code.c_str()) < 0) code = "auto";
 
     whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
-    params.n_threads = threads;
+    FastCores fast;
+    params.n_threads = fast.count > 0 ? fast.count : threads;
     params.translate = translate;
     params.language = code.c_str();
     params.print_progress = false;
@@ -109,6 +144,8 @@ Java_io_github_conditionstech_sdm_player_WhisperNative_transcribe(
         params.token_timestamps = true;
         params.max_len = maxLineChars;
         params.split_on_word = true;
+        // One try: on singing, the five retries took minutes and wrote random words.
+        params.temperature_inc = 0.0f;
     }
     params.suppress_nst = true;  // no "[music]" or "(applause)"-style tokens
     params.new_segment_callback = heard;

@@ -17,6 +17,9 @@ while SDM is in 0.x.
 - Whisper lyrics: choose the song's language (guessed from the title). Nonsense lines (wrong
   letters, one sound repeated) are dropped, and when the song can't be understood, as often
   with Bangla, SDM says so instead of showing wrong words.
+- Whisper is faster: it uses only the phone's fast cores (a test minute: 33 s instead of 51 s),
+  doesn't retry singing it can't understand, and gives up after a minute of nonsense.
+- Pausing a download the moment it starts no longer leaves it stuck on "downloading".
 - The music notification shows the song's cover (or a tile in the glow's colours), so it isn't plain white.
 - The glow is now big clouds of colour that fill the whole screen and blend, brighter and
   quicker on the beat, with see-through cards and bars over them.

@@ -97,6 +97,7 @@ class SubtitleMaker(
             val duration = engine.durationMs(uri).coerceAtLeast(1)
             val cues = mutableListOf<Captions.Cue>()
             var nonsense = 0
+            var hopeless = false
             fun sensible(heard: List<Captions.Cue>) = if (forLyrics) heard.filter { LyricSense.makesSense(it.text, language) } else heard
             // 5-minute pieces: Whisper always works on 30 s windows, so shorter pieces cost more in all, and
             // each piece may pick a different script for the same language (measured on a song, 2026-12-04).
@@ -108,19 +109,29 @@ class SubtitleMaker(
                         update { it.copy(progress = (done.toFloat() / duration).coerceIn(0f, 0.99f)) }
                     }
 
-                    override fun isCancelled() = cancelled
+                    override fun isCancelled() = cancelled || hopeless
 
                     private val early = mutableListOf<Captions.Cue>()
+                    private var earlyNonsense = 0
 
                     override fun onText(lines: ByteArray) { // lyrics appear as they are heard
                         if (!forLyrics) return
-                        early += sensible(WhisperText.parse(lines, offsetMs = startMs).cues)
+                        val heard = WhisperText.parse(lines, offsetMs = startMs).cues
+                        val kept = sensible(heard)
+                        early += kept
+                        earlyNonsense += heard.size - kept.size
+                        // A minute of mostly nonsense: the rest won't be better, so don't make people wait.
+                        if (cues.isEmpty() && earlyNonsense >= 2 && earlyNonsense > early.size && heard.any { it.endMs >= GIVE_UP_MS }) hopeless = true
                         Lyrics.fromCues(cues + early, WHISPER)?.let { lyrics?.save(key, it) } ?: return
                         update { it.copy(savedPieces = it.savedPieces + 1) }
                     }
                 }
                 val answer = engine.transcribe(models.file(model), samples, !forLyrics, language, listener)
-                    ?: throw CancellationException("stopped")
+                if (hopeless) {
+                    lyrics?.delete(key)
+                    throw SubtitleException(NOT_UNDERSTOOD)
+                }
+                answer ?: throw CancellationException("stopped")
                 val heard = WhisperText.parse(answer, offsetMs = startMs)
                 val kept = sensible(heard.cues)
                 nonsense += heard.cues.size - kept.size
@@ -136,7 +147,7 @@ class SubtitleMaker(
             }
             if (forLyrics && nonsense > cues.size) { // mostly nonsense: the few other lines aren't to be trusted either
                 lyrics?.delete(key)
-                throw SubtitleException("Whisper couldn't make out the words of this song. A .lrc file from the internet works best here.")
+                throw SubtitleException(NOT_UNDERSTOOD)
             }
             update {
                 if (cues.isEmpty()) {
@@ -158,6 +169,9 @@ class SubtitleMaker(
         }
     }
 }
+
+private const val GIVE_UP_MS = 59_000L
+private const val NOT_UNDERSTOOD = "Whisper couldn't make out the words of this song. A .lrc file from the internet works best here."
 
 /** Shown under lyrics Whisper wrote. */
 const val WHISPER = "Whisper on this phone"

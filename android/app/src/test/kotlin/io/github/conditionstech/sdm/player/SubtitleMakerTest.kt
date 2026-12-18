@@ -128,11 +128,12 @@ class SubtitleMakerTest {
 
     @Test
     fun nonsenseIsToldFromWords() { // the nonsense is what Whisper small wrote for a real Bangla song
-        for (bad in listOf("ʒɣ ha негоha ʒ a ʒ Þeega ʒpilni", "lost your head with the bowl", "ༀ ༀ ༀ ༀ ༀ ༀ ༀ ༀ ༀ", "গাগাগাগাগাগাগাগাগাগা", ".")) {
+        for (bad in listOf("ʒɣ ha негоha ʒ a ʒ Þeega ʒpilni", "lost your head with the bowl", "ༀ ༀ ༀ ༀ ༀ ༀ ༀ ༀ ༀ", "গাগাগাগাগাগাগাগাগাগা", ".", "র")) {
             assertFalse(bad, LyricSense.makesSense(bad, "bn"))
         }
         assertTrue(LyricSense.makesSense("তোমার চোখে চেয়ে দেখি, my love", "bn"))
         assertTrue(LyricSense.makesSense("তোমার চোখে চেয়ে দেখি আমি জীবনটাকে", "bn"))
+        assertTrue(LyricSense.makesSense("না", "bn"))
         assertTrue(LyricSense.makesSense("tum mere dil mein ho", "auto"))
         assertTrue(LyricSense.makesSense("너를 사랑해", "auto"))
         assertFalse(LyricSense.makesSense("ʒiddu ὀmaybei ʒ ʒ Dietalo", "auto"))
@@ -154,5 +155,27 @@ class SubtitleMakerTest {
         assertEquals(SubtitleJob.Phase.FAILED, job.phase)
         assertTrue(job.message!!.contains("couldn't make out the words"))
         assertEquals(null, lyrics.load("id:1"))
+    }
+
+    @Test
+    fun aMinuteOfNonsenseStopsTheJobEarly() {
+        val sha = WhisperModels.sha256(File(folder.newFolder(), "m").apply { writeBytes(modelBytes) })
+        val small = WhisperModel("t", "T", "", "https://example.invalid/m", modelBytes.size.toLong(), sha)
+        val models = WhisperModels(folder.newFolder("models")) { _, into, _ -> File(into, "m").apply { writeBytes(modelBytes) } }
+        var windows = 0
+        val engine = object : Fake() {
+            override fun transcribe(model: File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray? {
+                for (window in 0 until 10) {
+                    if (listener.isCancelled()) return null
+                    windows++
+                    listener.onText("${window * 30_000}\t${(window + 1) * 30_000}\tʒ ʒ ʒ\n".toByteArray())
+                }
+                return "lang\tbn\n".toByteArray()
+            }
+        }
+        val maker = SubtitleMaker(models, SubtitleStore(folder.newFolder("subs")), engine, scope, LyricsStore(folder.newFolder("lyrics")))
+        maker.start("content://a/1", "id:1", "Song", small, forLyrics = true, language = "bn")
+        assertTrue(maker.await().message!!.contains("couldn't make out the words"))
+        assertEquals(2, windows)
     }
 }

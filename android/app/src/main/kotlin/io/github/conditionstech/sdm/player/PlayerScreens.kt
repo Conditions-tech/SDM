@@ -44,6 +44,8 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -280,7 +282,13 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
 
 /** A thin rounded track with the gradient fill and a white knob; drag or tap anywhere to seek. */
 /** Slow, gentle motion values for the now-playing screen, each between -1/0 and 1. */
-private class CalmMotion(val breath: Float, val drift: Float, val sway: Float)
+private class CalmMotion(amount: State<Float>, breath: State<Float>, drift: State<Float>, sway: State<Float>) {
+    // Read only while drawing: reading them in the screen itself rebuilt all of it on every frame.
+    // At rest (paused) the cover sits at full size: breath 1 means scale 1.
+    val breath by derivedStateOf { 1f - amount.value * (1f - breath.value) }
+    val drift by derivedStateOf { amount.value * drift.value }
+    val sway by derivedStateOf { amount.value * sway.value }
+}
 
 /**
  * "Relaxed" motion (owner's request): while music plays the cover breathes over 4 s and the
@@ -289,13 +297,12 @@ private class CalmMotion(val breath: Float, val drift: Float, val sway: Float)
  */
 @Composable
 private fun calmMotion(playing: Boolean): CalmMotion {
-    val amount by animateFloatAsState(if (playing) 1f else 0f, tween(1_200, easing = FastOutSlowInEasing), label = "calm")
+    val amount = animateFloatAsState(if (playing) 1f else 0f, tween(1_200, easing = FastOutSlowInEasing), label = "calm")
     val loop = rememberInfiniteTransition(label = "calm-loop")
-    val breath by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(4_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
-    val drift by loop.animateFloat(0f, 1f, infiniteRepeatable(tween(12_000, easing = LinearOutSlowInEasing), RepeatMode.Reverse), label = "drift")
-    val sway by loop.animateFloat(-1f, 1f, infiniteRepeatable(tween(17_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sway")
-    // At rest (paused) the cover sits at full size: breath 1 means scale 1.
-    return CalmMotion(breath = 1f - amount * (1f - breath), drift = amount * drift, sway = amount * sway)
+    val breath = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(4_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "breath")
+    val drift = loop.animateFloat(0f, 1f, infiniteRepeatable(tween(12_000, easing = LinearOutSlowInEasing), RepeatMode.Reverse), label = "drift")
+    val sway = loop.animateFloat(-1f, 1f, infiniteRepeatable(tween(17_000, easing = FastOutSlowInEasing), RepeatMode.Reverse), label = "sway")
+    return remember(amount, breath, drift, sway) { CalmMotion(amount, breath, drift, sway) }
 }
 
 @Composable

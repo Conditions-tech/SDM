@@ -182,18 +182,22 @@ fun SdmTheme(mode: ThemeMode = ThemeMode.DARK, content: @Composable () -> Unit) 
 fun MovingGlow(modifier: Modifier = Modifier, beat: () -> Float = { 0f }) {
     val colors = SdmColors.Glow
     val time = remember { mutableFloatStateOf(0f) } // seconds, running faster on a beat
+    val pulse = remember { mutableFloatStateOf(0f) }
     LaunchedEffect(Unit) {
         if (coroutineContext[MotionDurationScale]?.scaleFactor == 0f) return@LaunchedEffect
         var last = withFrameMillis { it }
         while (true) {
             withFrameMillis { now ->
-                time.floatValue += (now - last).coerceIn(0, 100) / 1000f * (1f + 2.5f * beat())
+                // 30 pictures a second are plenty for soft clouds; 120 kept a processor core busy.
+                if (now - last < 30) return@withFrameMillis
+                pulse.floatValue = beat()
+                time.floatValue += (now - last).coerceIn(0, 100) / 1000f * (1f + 2.5f * pulse.floatValue)
                 last = now
             }
         }
     }
     Canvas(modifier.clipToBounds()) {
-        val hit = beat() // read while drawing, so a beat redraws the glow and nothing else
+        val hit = pulse.floatValue // read while drawing, so a beat redraws the glow and nothing else
         val t = time.floatValue
         colors.forEachIndexed { index, color ->
             // Each cloud wanders over the whole screen, and past its edges, on its own slow path.

@@ -140,9 +140,12 @@ class Downloads(
     }
 
     /** Call with [lock] held. */
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun start(id: Long) {
         change(id, store = true) { it.copy(state = DownloadState.DOWNLOADING, error = null) }
-        val job = scope.launch { run(id) }
+        // ATOMIC: a download paused before its first moment still runs far enough to say "paused";
+        // otherwise it stayed "downloading" for ever.
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) { run(id) }
         jobs[id] = job
         job.invokeOnCompletion {
             synchronized(lock) { jobs.remove(id) }

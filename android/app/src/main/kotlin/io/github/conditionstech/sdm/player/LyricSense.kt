@@ -23,7 +23,7 @@ object LyricSense {
         val words = text.lowercase(Locale.ROOT).split(' ').filter { it.isNotBlank() }
         if (words.size >= 8 && words.toSet().size <= words.size / 4) return false
         val letters = text.codePoints().toArray().filter(Character::isLetter)
-        if (letters.isEmpty()) return false
+        if (letters.isEmpty() || text.count { it.isLetter() || it.category.code.startsWith('M') } < 2) return false // a lone letter isn't a line
         val byScript = letters.groupingBy(::scriptOf).eachCount()
         if (UnicodeScript.UNKNOWN in byScript) return false
         val expected = SCRIPTS[language]
