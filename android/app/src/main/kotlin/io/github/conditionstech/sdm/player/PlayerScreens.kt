@@ -92,7 +92,7 @@ fun MiniPlayer(player: MusicPlayer, onOpen: () -> Unit) {
     }
     Column(
         Modifier.fillMaxWidth().padding(horizontal = 10.dp, vertical = 6.dp)
-            .clip(RoundedCornerShape(18.dp)).background(SdmColors.Raised).clickable(onClick = onOpen),
+            .clip(RoundedCornerShape(18.dp)).background(SdmColors.Glass).clickable(onClick = onOpen),
     ) {
         Row(Modifier.padding(8.dp), verticalAlignment = Alignment.CenterVertically) {
             Artwork(now.uri, 44.dp, corner = 10.dp)
@@ -157,10 +157,10 @@ fun NowPlayingScreen(player: MusicPlayer, timer: SleepTimer, playlists: Playlist
         }
         Box(
             Modifier.fillMaxSize().background(
-                Brush.verticalGradient(listOf(Color.Transparent, SdmColors.Background.copy(alpha = 0.6f), SdmColors.Background)),
+                Brush.verticalGradient(listOf(Color.Transparent, SdmColors.Background.copy(alpha = 0.6f), SdmColors.Background.copy(alpha = 0.9f))),
             ),
         )
-        io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize().alpha(if (showLyrics) 0.85f else 0.55f), beat = rememberBeat(player))
+        io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize().alpha(if (showLyrics) 0.9f else 0.75f), beat = rememberBeat(player))
         Column(Modifier.fillMaxSize().windowInsetsPadding(WindowInsets.safeDrawing).padding(horizontal = 24.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 IconButton(onClick = onClose) { Icon(painterResource(R.drawable.ic_chevron_down), "Close") }

@@ -134,13 +134,17 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
         return
     }
     fun comingNext() = scope.launch { snackbar.showSnackbar("The video player comes in the next step (M17c).") }
+    Surface(Modifier.fillMaxSize(), color = SdmColors.Background) {} // under the glow, which fills the whole screen
+    io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize(), beat = io.github.conditionstech.sdm.player.rememberBeat(app.musicPlayer))
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = SdmColors.Text,
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column {
             MiniPlayer(app.musicPlayer) { showPlayer = true }
-            NavigationBar(containerColor = SdmColors.Surface) {
+            NavigationBar(containerColor = SdmColors.Background.copy(alpha = 0.35f)) {
                 listOf(
                     Triple("Downloads", R.drawable.ic_tab_downloads, 0),
                     Triple("Music", R.drawable.ic_tab_music, 1),
@@ -158,7 +162,6 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize(), beat = io.github.conditionstech.sdm.player.rememberBeat(app.musicPlayer))
             when (tab) {
                 0 -> HomeScreen(app.downloads, app.conversions, app.preferences, app.library, shared, onSharedHandled)
                 1 -> TabPage("Music") { MusicScreen(app.library, app.playlists, filter = app.preferences.mediaFilter) { songs, song -> app.musicPlayer.play(songs, song) } }
@@ -405,7 +408,7 @@ private fun AddUrlDialog(
 private fun DownloadRow(item: DownloadItem, downloads: Downloads, onConvert: () -> Unit) {
     val app = LocalContext.current.applicationContext as SdmApplication
     val deleteFile = io.github.conditionstech.sdm.library.rememberMediaDeleter { downloads.remove(item.id); app.library.refresh() }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Raised, contentColor = SdmColors.Text)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Glass, contentColor = SdmColors.Text)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
                 item.savedName ?: item.fileName ?: item.url,
@@ -525,7 +528,7 @@ private fun ConvertDialog(item: DownloadItem, onDismiss: () -> Unit, onChoose: (
 
 @Composable
 private fun ConversionRow(conversion: Conversion, conversions: Conversions) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Raised, contentColor = SdmColors.Text)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Glass, contentColor = SdmColors.Text)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
                 conversion.savedName ?: conversion.targetName,

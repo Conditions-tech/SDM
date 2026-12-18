@@ -18,7 +18,8 @@ while SDM is in 0.x.
   letters, one sound repeated) are dropped, and when the song can't be understood, as often
   with Bangla, SDM says so instead of showing wrong words.
 - The music notification shows the song's cover (or SDM's blue tile), so it isn't plain white.
-- The glow travels round all four edges of the screen and pulses with the drums.
+- The glow is now big clouds of colour that fill the whole screen and blend, brighter and
+  quicker on the beat, with see-through cards and bars over them.
 
 ## [android-1.2.0] - 2026-12-04
 
