@@ -30,6 +30,7 @@ class RomanizeTest {
     fun urduBecomesEnglishLetters() {
         assertEquals("pata nahi chala, hum badal gaye", Romanize.toLatin("پتا نہیں چلا، ہم بدل گئے"))
         assertEquals("karein ab kya hum ishq mein phasal gaye".replace("mein", "main"), Romanize.toLatin("کریں اب کیا ہم عشق میں پھسل گئے"))
+        assertEquals("us ko", Romanize.toLatin("ا\u064Fس کو"))
         assertEquals("tere didar se pehle", Romanize.toLatin("تیرے دیدار سے پہلے"))
     }
 

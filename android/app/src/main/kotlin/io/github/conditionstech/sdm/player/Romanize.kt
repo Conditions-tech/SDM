@@ -66,7 +66,8 @@ object Romanize {
     fun toLatin(original: String): String {
         if (!needed(original)) return original
         // Letters with a dot below ("ड़") become letter + dot, whichever way they came.
-        val text = original.map(::asHindi).filter { it != '\u200C' }.joinToString("") { DOTTED[it] ?: it.toString() }
+        val text = original.map(::asHindi).filter { it != '\u200C' && it !in '\u064B'..'\u065F' } // and no Urdu vowel marks: they split words
+            .joinToString("") { DOTTED[it] ?: it.toString() }
         val urdu = UrduLetters.isUrdu(text)
         val out = StringBuilder()
         var i = 0
