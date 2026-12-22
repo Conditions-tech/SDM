@@ -19,7 +19,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
-import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AlertDialog
@@ -138,7 +138,7 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
                 TextButton(onClick = { app.lyrics.delete(key); state = LyricsState.Looking; reload++ }) { Text("Search again") }
             }
             is LyricsState.Found -> {
-                LyricsLines(shown.lyrics, positionMs, onSeek, onEdit = { index, text ->
+                LyricsLines(key, shown.lyrics, positionMs, onSeek, onEdit = { index, text ->
                     val fixed = shown.lyrics.copy(lines = shown.lyrics.lines.toMutableList().also { it[index] = it[index].copy(text = text) })
                     app.lyrics.save(key, fixed)
                     state = LyricsState.Found(fixed)
@@ -189,7 +189,7 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
 /** Saved → in the file → LRCLIB; what's found is saved for next time. */
 private suspend fun findLyrics(app: SdmApplication, key: String, now: NowPlaying): LyricsState {
     val saved = app.lyrics.load(key)
-    if (saved != null && saved.source != OLD_WHISPER) return LyricsState.Found(saved)
+    if (saved != null && saved.source != OLD_WHISPER && saved.source != Lrclib.OLD_SOURCE) return LyricsState.Found(saved)
     if (app.lyrics.isRejected(key)) return LyricsState.Missing("No lyrics for this song yet.")
     val inFile = runCatching {
         app.contentResolver.openInputStream(Uri.parse(now.uri))?.use { Id3Lyrics.read(it) }
@@ -201,8 +201,13 @@ private suspend fun findLyrics(app: SdmApplication, key: String, now: NowPlaying
     return try {
         val online = app.lrclib.find(now.title, now.artist, now.album, now.durationMs)
         if (online != null) {
-            app.lyrics.save(key, online)
-            LyricsState.Found(online)
+            // The same song's words: keep the saved ones, with the user's own corrections and timing.
+            val best = if (saved?.source == Lrclib.OLD_SOURCE && saved.sharesWordsWith(online)) saved.copy(source = online.source) else online
+            app.lyrics.save(key, best)
+            LyricsState.Found(best)
+        } else if (saved?.source == Lrclib.OLD_SOURCE) { // LRCLIB has none for this song: they were another's
+            app.lyrics.delete(key)
+            LyricsState.Missing("No lyrics found for this song.")
         } else if (saved != null) {
             app.lyrics.save(key, saved.copy(source = WHISPER)) // looked up once more: keep Whisper's
             LyricsState.Found(saved)
@@ -215,9 +220,9 @@ private suspend fun findLyrics(app: SdmApplication, key: String, now: NowPlaying
 }
 
 @Composable
-private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit, onEdit: (Int, String) -> Unit, modifier: Modifier) {
-    val list = rememberLazyListState()
-    var editing by remember { mutableStateOf<Int?>(null) }
+private fun LyricsLines(song: String, lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit, onEdit: (Int, String) -> Unit, modifier: Modifier) {
+    val list = remember(song) { LazyListState() } // every song starts at its first line
+    var editing by remember(song) { mutableStateOf<Int?>(null) }
     editing?.let { index ->
         var text by remember(index) { mutableStateOf(lyrics.lines[index].text) }
         AlertDialog(

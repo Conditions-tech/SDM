@@ -20,6 +20,12 @@ data class Lyrics(val lines: List<Line>, val synced: Boolean, val source: String
         return found
     }
 
+    /** True when at least half of the lines are also in [other]: the same song, perhaps corrected or moved. */
+    fun sharesWordsWith(other: Lyrics): Boolean {
+        val theirs = other.lines.map { it.text.trim() }.toSet()
+        return lines.count { it.text.trim() in theirs } * 2 >= lines.size
+    }
+
     /** Every line [ms] later (negative: earlier), for lyrics made for a shorter version. */
     fun shifted(ms: Long): Lyrics = copy(lines = lines.map { it.copy(timeMs = (it.timeMs + ms).coerceAtLeast(0)) })
 

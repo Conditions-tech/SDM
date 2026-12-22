@@ -20,20 +20,23 @@ object Romanize {
     )
 
     private val HINDI = Script(
-        vowels = mapOf('अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "ee", 'उ' to "u", 'ऊ' to "oo", 'ऋ' to "ri", 'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au"),
-        signs = mapOf('ा' to "a", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u", 'ृ' to "ri", 'े' to "e", 'ै' to "ai", 'ो' to "o", 'ौ' to "au", 'ॉ' to "o", 'ॅ' to "e"),
+        vowels = mapOf('ऌ' to "li", 'ऑ' to "o", 'ऍ' to "e", 'ऎ' to "e", 'ऒ' to "o", 'अ' to "a", 'आ' to "aa", 'इ' to "i", 'ई' to "ee", 'उ' to "u", 'ऊ' to "oo", 'ऋ' to "ri", 'ए' to "e", 'ऐ' to "ai", 'ओ' to "o", 'औ' to "au"),
+        signs = mapOf('ा' to "a", 'ि' to "i", 'ी' to "i", 'ु' to "u", 'ू' to "u", 'ृ' to "ri", 'े' to "e", 'ै' to "ai", 'ो' to "o", 'ौ' to "au", 'ॉ' to "o", 'ॅ' to "e", 'ॆ' to "e", 'ॊ' to "o"),
         consonants = mapOf(
             'क' to "k", 'ख' to "kh", 'ग' to "g", 'घ' to "gh", 'ङ' to "n", 'च' to "ch", 'छ' to "chh", 'ज' to "j", 'झ' to "jh", 'ञ' to "n",
             'ट' to "t", 'ठ' to "th", 'ड' to "d", 'ढ' to "dh", 'ण' to "n", 'त' to "t", 'थ' to "th", 'द' to "d", 'ध' to "dh", 'न' to "n",
-            'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m", 'य' to "y", 'र' to "r", 'ल' to "l", 'व' to "v", 'श' to "sh",
+            'प' to "p", 'फ' to "ph", 'ब' to "b", 'भ' to "bh", 'म' to "m", 'य' to "y", 'र' to "r", 'ल' to "l", 'ळ' to "l", 'व' to "v", 'श' to "sh",
             'ष' to "sh", 'स' to "s", 'ह' to "h",
         ),
-        marks = mapOf('ं' to "n", 'ँ' to "n", 'ः' to "h", '।' to ".", 'ॐ' to "om", '०' to "0", '१' to "1", '२' to "2", '३' to "3", '४' to "4", '५' to "5", '६' to "6", '७' to "7", '८' to "8", '९' to "9"),
+        marks = mapOf('ं' to "n", 'ँ' to "n", 'ः' to "h", '।' to ".", 'ॐ' to "om", 'ऽ' to "", '०' to "0", '१' to "1", '२' to "2", '३' to "3", '४' to "4", '५' to "5", '६' to "6", '७' to "7", '८' to "8", '९' to "9"),
         virama = '्',
         nukta = '़',
         inherent = "a",
         nuktaForms = mapOf('क' to "q", 'ख' to "kh", 'ग' to "g", 'ज' to "z", 'फ' to "f", 'ड' to "r", 'ढ' to "rh"),
     )
+
+    private val DOTTED = mapOf('\u0929' to "न", '\u0931' to "र", '\u0934' to "ळ") +
+        "कखगजडढफय".mapIndexed { i, plain -> '\u0958' + i to "$plain\u093C" }
 
     private val PUNCTUATION = mapOf('।' to '.', '॥' to '.', '،' to ',', '؟' to '?', '۔' to '.')
 
@@ -62,7 +65,8 @@ object Romanize {
 
     fun toLatin(original: String): String {
         if (!needed(original)) return original
-        val text = original.map(::asHindi).filter { it != '\u200C' }.joinToString("")
+        // Letters with a dot below ("ड़") become letter + dot, whichever way they came.
+        val text = original.map(::asHindi).filter { it != '\u200C' }.joinToString("") { DOTTED[it] ?: it.toString() }
         val urdu = UrduLetters.isUrdu(text)
         val out = StringBuilder()
         var i = 0

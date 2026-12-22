@@ -110,7 +110,10 @@ class Lrclib(
     }
 
     companion object {
-        const val SOURCE = "LRCLIB.net"
+        const val SOURCE = "LRCLIB"
+
+        /** The same up to SDM 1.2.0, which could save them for the wrong song: looked up once more. */
+        const val OLD_SOURCE = "LRCLIB.net"
 
         /** "Song (Official Video) [HD]" → "Song"; a downloaded file's title often has these. */
         fun cleanTitle(title: String): String = title

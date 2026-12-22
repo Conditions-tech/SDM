@@ -202,6 +202,13 @@ class LyricsTest {
     }
 
     @Test
+    fun lyricsOfAnotherSongAreToldFromCorrectedOnes() {
+        val online = Lyrics.parse("[00:01.00]One\n[00:02.00]Two\n[00:03.00]Three")!!
+        assertTrue(Lyrics.parse("[00:01.50]One\n[00:02.50]Two, fixed\n[00:03.50]Three")!!.sharesWordsWith(online))
+        assertEquals(false, Lyrics.parse("[00:01.00]Other\n[00:02.00]Song\n[00:03.00]Three")!!.sharesWordsWith(online))
+    }
+
+    @Test
     fun theSongsLanguageIsReadFromTheTitle() {
         assertEquals(LyricLanguage.BANGLA, LyricLanguage.guess("Du Haatey _ দু হাতে"))
         assertEquals(LyricLanguage.HINDI, LyricLanguage.guess("तुम ही हो"))

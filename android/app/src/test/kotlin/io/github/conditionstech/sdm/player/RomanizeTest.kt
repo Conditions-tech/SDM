@@ -17,6 +17,16 @@ class RomanizeTest {
     }
 
     @Test
+    fun noHindiLetterIsLeftOver() {
+        assertEquals("chhorke ne chal parya tu", Romanize.toLatin("छो\u095Cके ने चळ प\u095Cया तू")) // from LRCLIB, on the phone
+        assertEquals("chhorke", Romanize.toLatin("छो\u0921\u093Cके"))
+        for (c in '\u0900'..'\u097F') {
+            val latin = Romanize.toLatin("क$c")
+            if (c.isLetter() && c !in '\u0904'..'\u0904' && c !in '\u0960'..'\u0961' && c < '\u0971') assertFalse("$c: $latin", latin.any { it in '\u0900'..'\u097F' })
+        }
+    }
+
+    @Test
     fun urduBecomesEnglishLetters() {
         assertEquals("pata nahi chala, hum badal gaye", Romanize.toLatin("پتا نہیں چلا، ہم بدل گئے"))
         assertEquals("karein ab kya hum ishq mein phasal gaye".replace("mein", "main"), Romanize.toLatin("کریں اب کیا ہم عشق میں پھسل گئے"))

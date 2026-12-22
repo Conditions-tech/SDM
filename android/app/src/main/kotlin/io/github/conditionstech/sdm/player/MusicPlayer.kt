@@ -103,7 +103,9 @@ class MusicPlayer(private val context: Context) {
     fun reconnect() = connected { }
 
     private fun publish(player: Player) {
-        val metadata = player.mediaMetadata
+        // From the item itself: right after a skip, player.mediaMetadata is still the last song's while
+        // the id is the new one's, and the last song's lyrics were saved for the new one.
+        val metadata = player.currentMediaItem?.mediaMetadata ?: player.mediaMetadata
         state.value = NowPlaying(
             title = metadata.title?.toString().orEmpty(),
             artist = metadata.artist?.toString().orEmpty(),

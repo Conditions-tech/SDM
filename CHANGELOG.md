@@ -20,8 +20,10 @@ while SDM is in 0.x.
   doesn't retry singing it can't understand, and gives up after a minute and a half of nonsense.
 - Whisper can now write Bangla lyrics: it hears Bangla far better when told to listen for Hindi, so
   SDM does that and writes Bengali letters. Spellings are not always right.
+- Skipping songs quickly no longer saves one song's lyrics for the next. Lyrics already saved from
+  LRCLIB are checked once more, and replaced when they belong to another song.
 - Lyrics in Urdu, Punjabi and every other script are shown in English letters, as Hindi already
-  was. Bangla stays in Bengali letters.
+  was. Bangla stays in Bengali letters. The next song's lyrics open at their first line.
 - Video pages: YouTube downloads no longer crawl at about 30 KB/s (streams are asked for as a byte
   range), and a link YouTube refuses (403) is swapped for a fresh one. yt-dlp 2026.12.12.
 - Pausing a download the moment it starts no longer leaves it stuck on "downloading".
