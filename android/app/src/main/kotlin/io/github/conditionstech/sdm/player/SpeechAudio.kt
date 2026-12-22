@@ -212,16 +212,19 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
     override fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) =
         SpeechAudio(appContext, pieceSeconds).decode(Uri.parse(uri), isCancelled, onChunk)
 
-    override fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray? {
-        val handle = loaded?.takeIf { it.first == model.path }?.second ?: run {
+    override fun detect(model: java.io.File, samples: FloatArray): String = WhisperNative.detect(handle(model), samples, threads)
+
+    override fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray? =
+        WhisperNative.transcribe(handle(model), samples, threads, translate, language, if (translate) 0 else LYRIC_LINE_CHARS, listener)
+
+    private fun handle(model: java.io.File): Long =
+        loaded?.takeIf { it.first == model.path }?.second ?: run {
             release()
             WhisperNative.load(model.path).also {
                 if (it == 0L) throw SubtitleException("SDM could not read the Whisper model. Delete it in Settings and try again.")
                 loaded = model.path to it
             }
         }
-        return WhisperNative.transcribe(handle, samples, threads, translate, language, if (translate) 0 else LYRIC_LINE_CHARS, listener)
-    }
 
     override fun release() {
         loaded?.let { WhisperNative.free(it.second) }

@@ -66,6 +66,9 @@ class HttpDownloader(
      * cancelled (the caller decides whether that was a pause, and deletes it otherwise) or fails
      * on a server that can resume; without it, any failure deletes the partial file.
      *
+     * [asRange] asks for the whole file as "bytes 0 to the end", as browsers' video players do:
+     * YouTube sends a stream asked for any other way at about 30 KB/s (measured 2026-12-23).
+     *
      * Throws an [SdmException] ([InvalidUrlException], [BlockedDestinationException],
      * [DownloadException]) whose message is fit to show the user.
      */
@@ -76,6 +79,7 @@ class HttpDownloader(
         resumeFrom: PartialDownload? = null,
         keepPartial: Boolean = false,
         requestHeaders: Map<String, String> = emptyMap(),
+        asRange: Boolean = false,
     ): DownloadResult {
         Urls.validate(url)
         if (!directory.isDirectory) {
@@ -83,6 +87,7 @@ class HttpDownloader(
         }
         val transfer = Transfer.start(directory, resumeFrom)
         transfer.headers = allowedHeaders(requestHeaders)
+        transfer.asRange = asRange
         try {
             var attempt = 1
             while (true) {
@@ -134,6 +139,7 @@ class HttpDownloader(
         var segments: List<Segment>? = null // set while the download is split
         var noSplit = false // after a failed split, stay on one connection
         var headers: Map<String, String> = emptyMap() // the caller's allowed extra headers
+        var asRange = false // ask for a whole file as bytes 0 to the end
 
         fun partial() = PartialDownload(part!!, fileName!!, total, etag, lastModified, resumable, segments)
 
@@ -217,7 +223,7 @@ class HttpDownloader(
         }
         var plan = rangePlan(transfer)
         while (true) {
-            val opened = getFollowingRedirects(url, transfer.headers + plan?.headers().orEmpty())
+            val opened = getFollowingRedirects(url, transfer.headers + (plan?.headers() ?: if (transfer.asRange) WHOLE_FILE else emptyMap()))
             try {
                 val response = opened.response
                 val offset: Long? = try {
@@ -322,14 +328,15 @@ class HttpDownloader(
             checkFreeSpace(directory, (transfer.total ?: 0) - transfer.received)
             return transfer.received
         }
-        checkStatus(response) // anything but 200 throws here (including a 206 nobody asked for)
+        val whole = if (plan == null && transfer.asRange) wholeRange(response, transfer) else null
+        if (whole == null) checkStatus(response) // anything but 200 throws here (including a 206 nobody asked for)
 
-        // 200: the whole file, from byte 0.
+        // 200, or a 206 with everything: the whole file, from byte 0.
         transfer.received = 0
-        transfer.total = response.body.contentLength().takeIf { it >= 0 }
+        transfer.total = whole ?: response.body.contentLength().takeIf { it >= 0 }
         transfer.etag = response.header("ETag")
         transfer.lastModified = response.header("Last-Modified")
-        transfer.resumable = response.header("Accept-Ranges").orEmpty().trim().equals("bytes", ignoreCase = true)
+        transfer.resumable = response.header("Accept-Ranges").orEmpty().trim().equals("bytes", ignoreCase = true) || whole != null
         if (transfer.part == null) {
             transfer.fileName = FileNames.sanitize(
                 FileNames.fromContentDisposition(response.header("Content-Disposition"))
@@ -341,6 +348,15 @@ class HttpDownloader(
             transfer.part = fileOperation(directory) { PartFiles.create(directory, transfer.fileName!!) }
         }
         return 0
+    }
+
+    /** The file's size if the reply to [WHOLE_FILE] really is all of it; asks the plain way if it isn't. */
+    private fun wholeRange(response: Response, transfer: Transfer): Long? {
+        if (response.code != 206 && response.code != 416) return null
+        val range = Segments.parseContentRange(response.header("Content-Range"))
+        if (response.code == 206 && range != null && range.first == 0L && range.second == range.third - 1) return range.third
+        transfer.asRange = false
+        throw StartOver("the server didn't send the whole file")
     }
 
     /** A 206 reply continues the partial file only if everything about it matches. */
@@ -453,7 +469,7 @@ class HttpDownloader(
         if (status == 404 || status == 410) {
             throw DownloadException("The file was not found on the server ($label).")
         }
-        throw DownloadException("The server refused the download ($label).")
+        throw DownloadException("The server refused the download ($label).", status = status)
     }
 
     private fun checkFreeSpace(directory: File, needed: Long?) {
@@ -468,6 +484,7 @@ class HttpDownloader(
     }
 
     companion object {
+        private val WHOLE_FILE = mapOf("Range" to "bytes=0-")
         private val REDIRECT_STATUSES = setOf(301, 302, 303, 307, 308)
         private val RETRYABLE_STATUSES = setOf(408, 429)
         const val OVERLAP = 64 // bytes re-downloaded to check a resume without version tags

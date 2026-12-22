@@ -23,6 +23,9 @@ object WhisperNative {
 
     external fun free(handle: Long)
 
+    /** The language sung or spoken ("bn"), or "" if unknown. */
+    external fun detect(handle: Long, samples: FloatArray, threads: Int): String
+
     /** UTF-8 lines for [WhisperText.parse], or null if it failed or was cancelled. */
     external fun transcribe(handle: Long, samples: FloatArray, threads: Int, translate: Boolean, language: String, maxLineChars: Int, listener: WhisperListener): ByteArray?
 }

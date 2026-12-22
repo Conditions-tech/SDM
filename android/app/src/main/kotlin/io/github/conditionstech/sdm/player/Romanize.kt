@@ -1,9 +1,9 @@
 package io.github.conditionstech.sdm.player
 
 /**
- * Hindi lyrics in English letters (owner's request, 2026-12-04: Hindi script shown the way
- * people type it in chats, "tum mere dil mein ho"); Bangla, English and all other text stay as
- * they are. Spelt out by simple rules. Not a dictionary: some words come out a little
+ * Lyrics in English letters, the way people type them in chats ("tum mere dil mein ho"): Hindi,
+ * Urdu and every other script. Bangla stays in Bengali letters and English as it is (owner's
+ * requests, 2026-12-04 and 2026-12-23). Spelt out by simple rules. Not a dictionary: some words come out a little
  * different from how a person would write them. Plain Kotlin, tested on the PC.
  */
 object Romanize {
@@ -35,20 +35,49 @@ object Romanize {
         nuktaForms = mapOf('क' to "q", 'ख' to "kh", 'ग' to "g", 'ज' to "z", 'फ' to "f", 'ड' to "r", 'ढ' to "rh"),
     )
 
+    private val PUNCTUATION = mapOf('।' to '.', '॥' to '.', '،' to ',', '؟' to '?', '۔' to '.')
+
     /** Very common words people spell their own way (rules would give "men", "han"). */
     private val COMMON = mapOf("में" to "mein", "हैं" to "hain", "है" to "hai", "मैं" to "main", "नहीं" to "nahi", "क्या" to "kya", "हाँ" to "haan")
 
-    /** True when [text] has Hindi letters that [toLatin] would change. */
-    fun needed(text: String): Boolean = text.any { scriptOf(it) != null }
+    /** For scripts without rules here (Arabic, Tamil, Korean...): Android's own converter, set by the app. */
+    @Volatile var others: (String) -> String = { it }
 
-    fun toLatin(text: String): String {
-        if (!needed(text)) return text
+    /** True when [text] has letters that [toLatin] would change. */
+    fun needed(text: String): Boolean = text.any { isForeign(it) }
+
+    private fun isForeign(c: Char): Boolean = (c.isLetter() || c.category.code.startsWith('M')) &&
+        c !in '\u0980'..'\u09FF' && Character.UnicodeScript.of(c.code).let {
+            it != Character.UnicodeScript.LATIN && it != Character.UnicodeScript.COMMON && it != Character.UnicodeScript.INHERITED
+        }
+
+    /** Punjabi and Gujarati letters sit in the same order as Hindi ones, so Hindi's rules read them. */
+    private fun asHindi(c: Char): Char = when (c) {
+        '\u0A70' -> 'ं'
+        '\u0A71' -> '\u200C' // doubles the next sound; people rarely type it
+        in '\u0A01'..'\u0A6F' -> c - 0x100
+        in '\u0A81'..'\u0AEF' -> c - 0x180
+        else -> c
+    }
+
+    fun toLatin(original: String): String {
+        if (!needed(original)) return original
+        val text = original.map(::asHindi).filter { it != '\u200C' }.joinToString("")
+        val urdu = UrduLetters.isUrdu(text)
         val out = StringBuilder()
         var i = 0
         while (i < text.length) {
             val script = scriptOf(text[i])
+            if (script == null && isForeign(text[i])) {
+                var end = i
+                while (end < text.length && isForeign(text[end]) && scriptOf(text[end]) == null) end++
+                val piece = text.substring(i, end)
+                out.append(if (urdu && Character.UnicodeScript.of(piece[0].code) == Character.UnicodeScript.ARABIC) UrduLetters.toLatin(piece) else others(piece))
+                i = end
+                continue
+            }
             if (script == null) {
-                out.append(if (text[i] == '।' || text[i] == '॥') '.' else text[i]); i++; continue
+                out.append(PUNCTUATION[text[i]] ?: text[i]); i++; continue
             }
             // One word of this script at a time.
             var end = i

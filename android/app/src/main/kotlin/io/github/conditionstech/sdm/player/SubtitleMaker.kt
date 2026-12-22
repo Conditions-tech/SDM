@@ -40,6 +40,9 @@ interface SpeechEngine {
     /** One piece to text, or null if cancelled; [language] is a code ("bn") or "auto". Returns WhisperText's input. */
     fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray?
 
+    /** The language sung ("bn"), or "" if unknown. */
+    fun detect(model: java.io.File, samples: FloatArray): String = ""
+
     fun release() {}
 }
 
@@ -98,10 +101,13 @@ class SubtitleMaker(
             val cues = mutableListOf<Captions.Cue>()
             var nonsense = 0
             var hopeless = false
-            fun sensible(heard: List<Captions.Cue>) = if (forLyrics) heard.filter { LyricSense.makesSense(it.text, language) } else heard
+            var singing = SungIn.of(language)
+            fun sensible(heard: List<Captions.Cue>) =
+                if (forLyrics) heard.filter { LyricSense.makesSense(it.text, singing.listenFor) }.map { it.copy(text = singing.write(it.text)) } else heard
             // 5-minute pieces: Whisper always works on 30 s windows, so shorter pieces cost more in all, and
             // each piece may pick a different script for the same language (measured on a song, 2026-12-04).
             engine.decode(uri, 300, { cancelled }) { samples, startMs ->
+                if (forLyrics && language == "auto" && startMs == 0L) singing = SungIn.of(engine.detect(models.file(model), samples))
                 val pieceMs = samples.size * 1000L / SpeechPcm.RATE
                 val listener = object : WhisperListener {
                     override fun onProgress(percent: Int) {
@@ -120,13 +126,13 @@ class SubtitleMaker(
                         val kept = sensible(heard)
                         early += kept
                         earlyNonsense += heard.size - kept.size
-                        // A minute of mostly nonsense: the rest won't be better, so don't make people wait.
+                        // A minute and a half of mostly nonsense: the rest won't be better, so don't make people wait.
                         if (cues.isEmpty() && earlyNonsense >= 2 && earlyNonsense > early.size && heard.any { it.endMs >= GIVE_UP_MS }) hopeless = true
                         Lyrics.fromCues(cues + early, WHISPER)?.let { lyrics?.save(key, it) } ?: return
                         update { it.copy(savedPieces = it.savedPieces + 1) }
                     }
                 }
-                val answer = engine.transcribe(models.file(model), samples, !forLyrics, language, listener)
+                val answer = engine.transcribe(models.file(model), samples, !forLyrics, if (forLyrics) singing.listenFor else language, listener)
                 if (hopeless) {
                     lyrics?.delete(key)
                     throw SubtitleException(NOT_UNDERSTOOD)
@@ -170,7 +176,7 @@ class SubtitleMaker(
     }
 }
 
-private const val GIVE_UP_MS = 59_000L
+private const val GIVE_UP_MS = 89_000L
 private const val NOT_UNDERSTOOD = "Whisper couldn't make out the words of this song. A .lrc file from the internet works best here."
 
 /** Shown under lyrics Whisper wrote. */

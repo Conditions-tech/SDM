@@ -245,7 +245,7 @@ private fun LyricsLines(lyrics: Lyrics, positionMs: Long, onSeek: (Long) -> Unit
                 label = "line",
             )
             Text(
-                Romanize.toLatin(line.text).ifEmpty { "♪" }, // Hindi in English letters (owner)
+                remember(line.text) { Romanize.toLatin(line.text) }.ifEmpty { "♪" }, // Bangla stays; other scripts in English letters (owner)
                 style = if (lyrics.synced) MaterialTheme.typography.headlineSmall else MaterialTheme.typography.titleMedium,
                 fontWeight = if (now) FontWeight.Bold else FontWeight.SemiBold,
                 color = color,
@@ -278,8 +278,9 @@ private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, title: String
                         FilterChip(selected = language == option, onClick = { language = option }, label = { Text(option.label) })
                     }
                 }
-                if (language == LyricLanguage.BANGLA) {
-                    Text("Whisper often can't understand Bangla singing. If it can't, SDM says so instead of showing wrong words.",
+                if (language == LyricLanguage.AUTO || language == LyricLanguage.BANGLA) {
+                    Text(if (language == LyricLanguage.AUTO) "If you know the language, choose it: Whisper often mistakes Bangla for Hindi."
+                        else "Bangla is hard for Whisper: expect some wrong spellings. Press and hold a line to fix it.",
                         style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
                 }
                 Spacer(Modifier.height(12.dp))

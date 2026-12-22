@@ -15,10 +15,15 @@ while SDM is in 0.x.
 - Lyrics come sooner: searches run at once, the next song's are looked up while Lyrics is open,
   and Whisper's lines appear as they are heard. "Wrong?" drops lyrics that don't fit.
 - Whisper lyrics: choose the song's language (guessed from the title). Nonsense lines (wrong
-  letters, one sound repeated) are dropped, and when the song can't be understood, as often
-  with Bangla, SDM says so instead of showing wrong words.
+  letters, one sound repeated) are dropped, and when the song can't be understood, SDM says so instead of showing wrong words.
 - Whisper is faster: it uses only the phone's fast cores (a test minute: 33 s instead of 51 s),
-  doesn't retry singing it can't understand, and gives up after a minute of nonsense.
+  doesn't retry singing it can't understand, and gives up after a minute and a half of nonsense.
+- Whisper can now write Bangla lyrics: it hears Bangla far better when told to listen for Hindi, so
+  SDM does that and writes Bengali letters. Spellings are not always right.
+- Lyrics in Urdu, Punjabi and every other script are shown in English letters, as Hindi already
+  was. Bangla stays in Bengali letters.
+- Video pages: YouTube downloads no longer crawl at about 30 KB/s (streams are asked for as a byte
+  range), and a link YouTube refuses (403) is swapped for a fresh one. yt-dlp 2026.12.12.
 - Pausing a download the moment it starts no longer leaves it stuck on "downloading".
 - The music notification shows the song's cover (or a tile in the glow's colours), so it isn't plain white.
 - The glow is now big clouds of colour that fill the whole screen and blend, brighter and

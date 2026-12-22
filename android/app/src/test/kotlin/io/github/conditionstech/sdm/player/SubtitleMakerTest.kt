@@ -113,15 +113,15 @@ class SubtitleMakerTest {
         val engine = object : Fake() {
             override fun transcribe(model: File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray? {
                 languages += language
-                listener.onText("100\t900\tএক\n".toByteArray())
+                listener.onText("100\t900\tएक\n".toByteArray())
                 early += lyrics.load("id:1")!!.lines.map { it.text }
-                return "lang\tbn\n100\t900\tএক\n1000\t1500\tদুই\n".toByteArray()
+                return "lang\thi\n100\t900\tएक\n1000\t1500\tदुइ\n".toByteArray()
             }
         }
         val maker = SubtitleMaker(models, SubtitleStore(folder.newFolder("subs")), engine, scope, lyrics)
         maker.start("content://a/1", "id:1", "Song", small, forLyrics = true, language = "bn")
         assertEquals(SubtitleJob.Phase.DONE, maker.await().phase)
-        assertEquals(listOf("bn", "bn"), languages)
+        assertEquals(listOf("hi", "hi"), languages) // Bangla is heard as Hindi, written in Bengali letters
         assertEquals(listOf(listOf("এক"), listOf("এক", "দুই", "এক")), early)
         assertEquals(listOf("এক", "দুই", "এক", "দুই"), lyrics.load("id:1")!!.lines.map { it.text })
     }
@@ -140,6 +140,25 @@ class SubtitleMakerTest {
     }
 
     @Test
+    fun anUnknownLanguageIsDetectedOnce() {
+        val lyrics = LyricsStore(folder.newFolder("lyrics"))
+        val sha = WhisperModels.sha256(File(folder.newFolder(), "m").apply { writeBytes(modelBytes) })
+        val small = WhisperModel("t", "T", "", "https://example.invalid/m", modelBytes.size.toLong(), sha)
+        val models = WhisperModels(folder.newFolder("models")) { _, into, _ -> File(into, "m").apply { writeBytes(modelBytes) } }
+        var detections = 0
+        val engine = object : Fake() {
+            override fun detect(model: File, samples: FloatArray) = "bn".also { detections++ }
+            override fun transcribe(model: File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener) =
+                "lang\t$language\n100\t900\tआमार\n".toByteArray()
+        }
+        val maker = SubtitleMaker(models, SubtitleStore(folder.newFolder("subs")), engine, scope, lyrics)
+        maker.start("content://a/1", "id:1", "Song", small, forLyrics = true)
+        assertEquals(SubtitleJob.Phase.DONE, maker.await().phase)
+        assertEquals(1, detections)
+        assertEquals(listOf("আমার", "আমার"), lyrics.load("id:1")!!.lines.map { it.text })
+    }
+
+    @Test
     fun aSongWhisperCannotUnderstandSaysSoAndSavesNothing() {
         val lyrics = LyricsStore(folder.newFolder("lyrics"))
         val sha = WhisperModels.sha256(File(folder.newFolder(), "m").apply { writeBytes(modelBytes) })
@@ -147,7 +166,7 @@ class SubtitleMakerTest {
         val models = WhisperModels(folder.newFolder("models")) { _, into, _ -> File(into, "m").apply { writeBytes(modelBytes) } }
         val engine = object : Fake() {
             override fun transcribe(model: File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener) =
-                "lang\tbn\n0\t500\tএক\n500\t900\tʒ ʒ ʒ\n900\t1500\tbowl he was\n".toByteArray()
+                "lang\tbn\n0\t500\tएक\n500\t900\tʒ ʒ ʒ\n900\t1500\tbowl he was\n".toByteArray()
         }
         val maker = SubtitleMaker(models, SubtitleStore(folder.newFolder("subs")), engine, scope, lyrics)
         maker.start("content://a/1", "id:1", "Song", small, forLyrics = true, language = "bn")
@@ -176,6 +195,6 @@ class SubtitleMakerTest {
         val maker = SubtitleMaker(models, SubtitleStore(folder.newFolder("subs")), engine, scope, LyricsStore(folder.newFolder("lyrics")))
         maker.start("content://a/1", "id:1", "Song", small, forLyrics = true, language = "bn")
         assertTrue(maker.await().message!!.contains("couldn't make out the words"))
-        assertEquals(2, windows)
+        assertEquals(3, windows)
     }
 }

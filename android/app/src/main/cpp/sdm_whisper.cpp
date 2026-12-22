@@ -5,6 +5,7 @@
 #include <fstream>
 #include <string>
 #include <thread>
+#include <vector>
 #include "whisper.h"
 
 namespace {
@@ -111,6 +112,26 @@ Java_io_github_conditionstech_sdm_player_WhisperNative_load(JNIEnv *env, jobject
 extern "C" JNIEXPORT void JNICALL
 Java_io_github_conditionstech_sdm_player_WhisperNative_free(JNIEnv *, jobject, jlong handle) {
     if (handle != 0) whisper_free(reinterpret_cast<whisper_context *>(handle));
+}
+
+// The language being sung or spoken ("bn"), or "" if unknown. Listens from half a minute in:
+// songs often start with music only.
+extern "C" JNIEXPORT jstring JNICALL
+Java_io_github_conditionstech_sdm_player_WhisperNative_detect(
+        JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint threads) {
+    auto *ctx = reinterpret_cast<whisper_context *>(handle);
+    if (ctx == nullptr) return env->NewStringUTF("");
+    const int window = 30 * WHISPER_SAMPLE_RATE;
+    int count = env->GetArrayLength(samples);
+    int from = count > 2 * window ? window : (count > window ? count - window : 0);
+    int size = count - from < window ? count - from : window;
+    std::vector<float> pcm(size);
+    env->GetFloatArrayRegion(samples, from, size, pcm.data());
+    FastCores fast;
+    int use = fast.count > 0 ? fast.count : threads;
+    int language = -1;
+    if (whisper_pcm_to_mel(ctx, pcm.data(), size, use) == 0) language = whisper_lang_auto_detect(ctx, 0, use, nullptr);
+    return env->NewStringUTF(language >= 0 ? whisper_lang_str(language) : "");
 }
 
 // Returns "startMs\tendMs\ttext\n" lines, the detected language first ("lang\t<code>\n"), or
