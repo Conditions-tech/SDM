@@ -821,6 +821,7 @@ phone) to later and asked for the three steps below first (ADR-0026).
   - YouTube sends a stream asked for as a whole file at about 30 KB/s, but at full speed when asked
     for as a byte range; some of its links answer 403 and a fresh one works.
   - The small Whisper model writes one letter over and over for Bangla songs but hears the words when
-    told to listen for Hindi; SDM does that and writes Bengali letters. Spelling stays rough.
+    told to listen for Hindi. The words still came out wrong, so Bangla songs got their own
+    540 MB model with word timing (ADR-0029).
   - After a quick skip the player gave the new song's id with the old title, so lyrics were saved
     for the wrong song.

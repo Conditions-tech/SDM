@@ -66,10 +66,15 @@ void heard(whisper_context *ctx, whisper_state *, int added, void *data) {
 }  // namespace
 
 extern "C" JNIEXPORT jlong JNICALL
-Java_io_github_conditionstech_sdm_player_WhisperNative_load(JNIEnv *env, jobject, jstring path) {
+Java_io_github_conditionstech_sdm_player_WhisperNative_load(JNIEnv *env, jobject, jstring path, jboolean wordTimes) {
     const char *model = env->GetStringUTFChars(path, nullptr);
     whisper_context_params params = whisper_context_default_params();
     params.use_gpu = false;
+    if (wordTimes) {  // word times come from Whisper medium's attention, which flash attention hides
+        params.flash_attn = false;
+        params.dtw_token_timestamps = true;
+        params.dtw_aheads_preset = WHISPER_AHEADS_MEDIUM;
+    }
     whisper_context *ctx = whisper_init_from_file_with_params(model, params);
     env->ReleaseStringUTFChars(path, model);
     return reinterpret_cast<jlong>(ctx);  // 0 when the model could not be read
@@ -96,6 +101,62 @@ Java_io_github_conditionstech_sdm_player_WhisperNative_detect(
     int language = -1;
     if (whisper_pcm_to_mel(ctx, pcm.data(), size, threads) == 0) language = whisper_lang_auto_detect(ctx, 0, threads, nullptr);
     return env->NewStringUTF(language >= 0 ? whisper_lang_str(language) : "");
+}
+
+// At most 30 s of singing as "startMs\tword\n" lines, or null if whisper.cpp failed or was
+// cancelled. For models loaded with wordTimes, which know no time marks of their own.
+extern "C" JNIEXPORT jbyteArray JNICALL
+Java_io_github_conditionstech_sdm_player_WhisperNative_words(
+        JNIEnv *env, jobject, jlong handle, jfloatArray samples, jint threads, jstring language, jobject listener) {
+    auto *ctx = reinterpret_cast<whisper_context *>(handle);
+    if (ctx == nullptr) return nullptr;
+    jclass type = env->GetObjectClass(listener);
+    Callbacks cb{env, listener, nullptr, env->GetMethodID(type, "isCancelled", "()Z"), nullptr};
+
+    const char *spoken = env->GetStringUTFChars(language, nullptr);
+    std::string code(spoken);
+    env->ReleaseStringUTFChars(language, spoken);
+    if (whisper_lang_id(code.c_str()) < 0) return nullptr;
+
+    whisper_full_params params = whisper_full_default_params(WHISPER_SAMPLING_GREEDY);
+    params.n_threads = threads;
+    params.language = code.c_str();
+    params.print_progress = false;
+    params.print_realtime = false;
+    params.print_timestamps = false;
+    params.no_timestamps = true;  // with them on, the first word of every part lost its first letters
+    params.single_segment = true;
+    params.temperature_inc = 0.0f;
+    params.suppress_nst = true;
+    params.abort_callback = abort;
+    params.abort_callback_user_data = &cb;
+
+    // Exactly one 30 s window, silence at the end: a longer one would start a second round.
+    const jsize window = 30 * WHISPER_SAMPLE_RATE;
+    jsize count = env->GetArrayLength(samples);
+    std::vector<float> pcm(window, 0.0f);
+    env->GetFloatArrayRegion(samples, 0, count < window ? count : window, pcm.data());
+    if (whisper_full(ctx, params, pcm.data(), window) != 0 || env->ExceptionCheck()) return nullptr;
+
+    std::string out, word;
+    int64_t start = 0;
+    auto flush = [&] {
+        if (!word.empty()) out += std::to_string(start * 10) + "\t" + clean(word.c_str()) + "\n";
+        word.clear();
+    };
+    for (int s = 0; s < whisper_full_n_segments(ctx); ++s) {
+        for (int t = 0; t < whisper_full_n_tokens(ctx, s); ++t) {
+            whisper_token_data token = whisper_full_get_token_data(ctx, s, t);
+            if (token.id >= whisper_token_eot(ctx)) continue;
+            std::string text = whisper_full_get_token_text(ctx, s, t);  // may be part of a letter
+            if (text.empty()) continue;
+            if (text[0] == ' ') flush();
+            if (word.empty()) start = token.t_dtw > 0 ? token.t_dtw : 0;
+            word += text;
+        }
+    }
+    flush();
+    return bytes(env, out);
 }
 
 // Returns "startMs\tendMs\ttext\n" lines, the detected language first ("lang\t<code>\n"), or

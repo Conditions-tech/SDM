@@ -838,3 +838,20 @@ deleted. A changed decision gets a new record that supersedes the old one.
   checksum comes from the same GitHub release as the file, so it guards against corrupted
   or swapped downloads in transit but not against a compromised release; HTTPS to github.com
   is the trust anchor, as with a manual winget install. Updates are manual for now.
+
+## ADR-0029: A Bangla speech model for song lyrics (Android)
+
+- **Date:** 2026-12-23 · **Status:** Accepted (owner approved the 540 MB model after the test)
+- **Context:** Whisper base and small hardly know Bangla: on a real song they wrote mostly wrong
+  words, even with the "listen for Hindi" trick. Two free Bangla models were tried on the
+  owner's phone with the same song. BanglaASR small (175 MB) repeated itself and lost the
+  start; Bengali.AI's Whisper medium (5-bit, 539 MB, Apache-2.0) wrote mostly real words.
+- **Decision:** Offer the medium model for Bangla songs only, never for English subtitles. It comes
+  from Hugging Face at a pinned revision, through SDM's network policy, and must match a fixed
+  size and SHA-256. It knows no time marks, so SDM cuts the song at quiet moments into
+  parts of 20-29 s, hears each part fresh, takes word times from the attention of Whisper medium
+  (whisper.cpp's DTW) and breaks lines at the longest pauses (`SungWords`).
+- **Consequences:** slow: 221 s for a 134 s song on the owner's phone (word times need flash
+  attention off, which costs about a third) and about 540 MB of
+  storage, plus about as much memory while it runs. One song was tested, so accuracy on other
+  songs is unknown. The model learned from speech, not singing.

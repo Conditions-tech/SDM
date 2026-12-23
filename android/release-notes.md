@@ -12,9 +12,10 @@ lyrics much better and fixes YouTube downloads.
   scripts in English letters ("tum mere dil mein ho").
 - **The right lyrics for the right song:** many more songs are found, and skipping quickly no longer
   mixes songs up. Lyrics saved before are checked once more.
-- **Whisper lyrics, faster and also for Bangla:** choose the song's language, and lines appear as
-  they are heard. Singing is hard for Whisper: expect wrong spellings, most of all in Bangla.
-  Press and hold a line to fix it.
+- **Whisper lyrics, faster:** choose the song's language, and lines appear as they are heard.
+- **A Bangla model for Bangla songs:** choose বাংলা and SDM offers a model trained on Bangla
+  (540 MB, once). It gets far more words right, but takes up to twice as long as the song.
+  Singing is still hard for it: press and hold a line to fix it.
 - **Music remembers** your last queue, song, place, repeat and shuffle.
 - **A new look:** soft clouds of colour fill the screen and move with the beat, and the music
   notification shows the song's cover.

@@ -217,13 +217,16 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
 
     override fun detect(model: java.io.File, samples: FloatArray): String = WhisperNative.detect(handle(model), samples, threads)
 
+    override fun words(model: java.io.File, samples: FloatArray, language: String, listener: WhisperListener): ByteArray? =
+        WhisperNative.words(handle(model, wordTimes = true), samples, threads, language, listener)
+
     override fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray? =
         WhisperNative.transcribe(handle(model), samples, threads, translate, language, if (translate) 0 else LYRIC_LINE_CHARS, listener)
 
-    private fun handle(model: java.io.File): Long =
+    private fun handle(model: java.io.File, wordTimes: Boolean = false): Long =
         loaded?.takeIf { it.first == model.path }?.second ?: run {
             release()
-            WhisperNative.load(model.path).also {
+            WhisperNative.load(model.path, wordTimes).also {
                 if (it == 0L) throw SubtitleException("SDM could not read the Whisper model. Delete it in Settings and try again.")
                 loaded = model.path to it
             }

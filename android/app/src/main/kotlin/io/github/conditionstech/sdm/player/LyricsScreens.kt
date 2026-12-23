@@ -177,7 +177,7 @@ fun LyricsPanel(now: NowPlaying, positionMs: Long, onSeek: (Long) -> Unit, modif
                 askWhisper = false
                 if (app.subtitleMaker.start(now.uri, key, now.title, model, forLyrics = true, language = language)) {
                     DownloadService.start(context)
-                    state = LyricsState.Missing("Whisper is listening. Lines appear here as they are written.")
+                    state = LyricsState.Missing("Lines appear here as they are written.")
                 } else {
                     state = LyricsState.Missing("Whisper is busy with another video or song. Try again when it's done.")
                 }
@@ -265,7 +265,10 @@ private fun LyricsLines(song: String, lyrics: Lyrics, positionMs: Long, onSeek: 
 @Composable
 private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, title: String, onDismiss: () -> Unit, onStart: (WhisperModel, String) -> Unit) {
     var language by remember { mutableStateOf(LyricLanguage.guess(title)) }
-    var model by remember { mutableStateOf(WhisperModel.ALL.firstOrNull(hasModel) ?: WhisperModel.BASE) }
+    val offered = WhisperModel.forSong(language.code)
+    var picked by remember { mutableStateOf<WhisperModel?>(null) }
+    // Bangla songs start on the Bangla model even before it is downloaded: the others get the words wrong.
+    val model = picked?.takeIf { it in offered } ?: offered.first().takeIf { it.onlyFor != null } ?: offered.firstOrNull(hasModel) ?: WhisperModel.BASE
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Write lyrics with Whisper") },
@@ -284,14 +287,14 @@ private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, title: String
                     }
                 }
                 if (language == LyricLanguage.AUTO || language == LyricLanguage.BANGLA) {
-                    Text(if (language == LyricLanguage.AUTO) "If you know the language, choose it: Whisper often mistakes Bangla for Hindi."
-                        else "Bangla is hard for Whisper: use Better, and expect wrong spellings. Press and hold a line to fix it.",
+                    Text(if (language == LyricLanguage.AUTO) "For a Bangla song choose \u09AC\u09BE\u0982\u09B2\u09BE: it has its own, much better model."
+                        else "The Bangla model gets far more words right, but takes up to twice as long as the song. Press and hold a line to fix it.",
                         style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
                 }
                 Spacer(Modifier.height(12.dp))
-                WhisperModel.ALL.forEach { option ->
-                    Row(Modifier.fillMaxWidth().clickable { model = option }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-                        RadioButton(selected = model == option, onClick = { model = option })
+                offered.forEach { option ->
+                    Row(Modifier.fillMaxWidth().clickable { picked = option }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+                        RadioButton(selected = model == option, onClick = { picked = option })
                         Column {
                             Text(option.label + if (hasModel(option)) " (downloaded)" else " (${option.bytes / 1_000_000} MB download)", style = MaterialTheme.typography.bodyLarge)
                         }

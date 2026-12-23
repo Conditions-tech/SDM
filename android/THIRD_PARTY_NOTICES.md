@@ -17,6 +17,15 @@ It includes the following software, under these licences:
 This file is published with every Android release (ADR-0024). The app's About screen shows
 only the name and version, at the owner's request (2026-11-23).
 
+## Speech models (not in the app)
+
+SDM downloads these from Hugging Face only when you ask:
+
+- Whisper base and small, by OpenAI (MIT), in whisper.cpp's format.
+- Bengali.AI's Whisper medium for Bangla (Apache-2.0): trained by the tugstugi team for Bengali.AI
+  (`bengaliAI/tugstugi_bengaliai-asr_whisper-medium`), converted by WinShades
+  (`winshades/bengaliai-whisper-medium-ggml`).
+
 ## whisper.cpp and ggml
 
 ```text

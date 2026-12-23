@@ -197,4 +197,45 @@ class SubtitleMakerTest {
         assertTrue(maker.await().message!!.contains("couldn't make out the words"))
         assertEquals(3, windows)
     }
+
+    private fun banglaMaker(engine: SpeechEngine, lyrics: LyricsStore): Pair<SubtitleMaker, WhisperModel> {
+        val sha = WhisperModels.sha256(File(folder.newFolder(), "m").apply { writeBytes(modelBytes) })
+        val bangla = WhisperModel("b", "B", "", "https://example.invalid/m", modelBytes.size.toLong(), sha, onlyFor = "bn")
+        val models = WhisperModels(folder.newFolder("models")) { _, into, _ -> File(into, "m").apply { writeBytes(modelBytes) } }
+        return SubtitleMaker(models, SubtitleStore(folder.newFolder("subs")), engine, scope, lyrics) to bangla
+    }
+
+    @Test
+    fun theBanglaModelHearsBanglaAndItsWordsBecomeTimedLines() {
+        val lyrics = LyricsStore(folder.newFolder("lyrics"))
+        val asked = mutableListOf<String>()
+        val (maker, bangla) = banglaMaker(object : Fake() {
+            override fun words(model: File, samples: FloatArray, language: String, listener: WhisperListener): ByteArray {
+                asked += language
+                return "200\tআসবে\n600\tআবার\n".toByteArray()
+            }
+            override fun transcribe(model: File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener) = error("not for this model")
+        }, lyrics)
+        maker.start("content://a/1", "id:1", "Song", bangla, forLyrics = true, language = "bn")
+        assertEquals(SubtitleJob.Phase.DONE, maker.await().phase)
+        assertEquals(listOf("bn", "bn"), asked)
+        assertEquals(listOf(200L to "আসবে আবার", 2_200L to "আসবে আবার"), lyrics.load("id:1")!!.lines.map { it.timeMs to it.text })
+    }
+
+    @Test
+    fun stoppingTheBanglaModelKeepsTheLinesSoFar() {
+        val lyrics = LyricsStore(folder.newFolder("lyrics"))
+        lateinit var maker: SubtitleMaker
+        var calls = 0
+        val made = banglaMaker(object : Fake() {
+            override fun words(model: File, samples: FloatArray, language: String, listener: WhisperListener): ByteArray? {
+                if (++calls == 2) maker.cancel()
+                return if (listener.isCancelled()) null else "0\tআসবে\n".toByteArray()
+            }
+        }, lyrics)
+        maker = made.first
+        maker.start("content://a/1", "id:1", "Song", made.second, forLyrics = true, language = "bn")
+        assertEquals(SubtitleJob.Phase.CANCELLED, maker.await().phase)
+        assertEquals(listOf("আসবে"), lyrics.load("id:1")!!.lines.map { it.text })
+    }
 }

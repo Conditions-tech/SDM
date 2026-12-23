@@ -8,9 +8,14 @@ package io.github.conditionstech.sdm.player
  * vowels out, so it is heard as Hindi too and shown in English letters like Hindi is.
  */
 class SungIn private constructor(val listenFor: String, private val bangla: Boolean) {
+    val isBangla: Boolean get() = bangla || listenFor == "bn"
+
     fun write(heard: String): String = if (bangla) BengaliLetters.fromHindi(heard) else heard
 
     companion object {
+        /** A model trained on the language itself needs no trick. */
+        fun itself(language: String) = SungIn(language, bangla = false)
+
         /** [language] is a code ("bn"), or "auto" or "" when it isn't known. */
         fun of(language: String): SungIn = when (language) {
             "bn", "as" -> SungIn("hi", bangla = true)

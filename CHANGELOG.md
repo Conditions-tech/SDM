@@ -21,8 +21,10 @@ SDM for Android 1.3.0 (lyrics in your letters, YouTube downloads fixed).
 - Whisper is faster: fewer threads that no longer wait for the phone's slow cores (a test minute with Fast:
   12 s instead of 21 s), no retries on singing it can't understand, and it gives up after a minute
   and a half of nonsense.
-- Whisper can now write Bangla lyrics: it hears Bangla far better when told to listen for Hindi, so
-  SDM does that and writes Bengali letters. Spellings are not always right.
+- Bangla songs have their own speech model (Bengali.AI's Whisper medium, 540 MB, downloaded only
+  when asked), which gets far more words right. SDM cuts the song at quiet moments and
+  times each word to build the lines (ADR-0029). Fast and Better still write Bangla without
+  it, by listening for Hindi and writing Bengali letters, with many wrong words.
 - Skipping songs quickly no longer saves one song's lyrics for the next. Lyrics already saved from
   LRCLIB are checked once more, and replaced when they belong to another song.
 - Lyrics in Urdu, Punjabi and every other script are shown in English letters, as Hindi already

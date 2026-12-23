@@ -13,6 +13,8 @@ data class WhisperModel(
     val url: String,
     val bytes: Long,
     val sha256: String,
+    /** The only language it knows, for a model that writes lyrics and gives word times ([SungWords]). */
+    val onlyFor: String? = null,
 ) {
     val fileName: String get() = "ggml-$id.bin"
 
@@ -29,7 +31,20 @@ data class WhisperModel(
             BASE_URL + "ggml-small-q5_1.bin", 190_085_487,
             "ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb",
         )
-        val ALL = listOf(BASE, SMALL)
+
+        /** Bengali.AI's Whisper medium (Apache-2.0), in whisper.cpp's format; measured in ADR-0029. */
+        val BANGLA = WhisperModel(
+            "bangla-medium-q5_0", "Bangla", "540 MB, only for Bangla songs. Slow: up to twice as long as the song",
+            "https://huggingface.co/winshades/bengaliai-whisper-medium-ggml/resolve/11cf5cbd282e0e46a761093939952f74906ddce1/ggml-bengaliai-whisper-medium-q5_0.bin", 539_257_671,
+            "2c64c7f1e2c8f2417ed1fe5b78c7238933c00a2cdc2ef33e7087a95475256605", onlyFor = "bn",
+        )
+
+        /** Models for any language, which can also translate to English. */
+        val GENERAL = listOf(BASE, SMALL)
+        val ALL = GENERAL + BANGLA
+
+        /** What to offer for a song in [language] ("bn"), the best first. */
+        fun forSong(language: String): List<WhisperModel> = ALL.filter { it.onlyFor == language } + GENERAL
     }
 }
 
