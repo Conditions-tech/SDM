@@ -16,8 +16,8 @@ import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import io.github.conditionstech.sdm.downloads.DownloadItem
+import io.github.conditionstech.sdm.downloads.RunningProgress
 import io.github.conditionstech.sdm.downloads.DownloadState
-import io.github.conditionstech.sdm.engine.Units
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -139,33 +139,21 @@ object Notifications {
                 .setProgress(1000, (first.progress * 1000).toInt(), false)
                 .build()
         }
-        val received = running.sumOf { it.receivedBytes }
-        val total = running.mapNotNull { it.totalBytes }.sum()
-        val sizesKnown = running.all { it.totalBytes != null }
+        val progress = RunningProgress.of(running)
         val title = if (running.size == 1) {
             "Downloading ${running[0].fileName ?: "a file"}"
         } else {
             "Downloading ${running.size} files"
         }
-        val speed = running.sumOf { it.bytesPerSecond ?: 0.0 }
-        val text = buildString {
-            append(Units.formatSize(received.toDouble()))
-            if (sizesKnown && total > 0) append(" of ").append(Units.formatSize(total.toDouble()))
-            if (speed > 0) append(" · ").append(Units.formatSpeed(speed))
-        }
         return NotificationCompat.Builder(context, PROGRESS_CHANNEL)
             .setSmallIcon(R.drawable.ic_stat_sdm)
             .setContentTitle(title)
-            .setContentText(text)
+            .setContentText(progress.text)
             .setOngoing(true)
             .setOnlyAlertOnce(true)
             .setContentIntent(openApp(context))
             .apply {
-                if (sizesKnown && total > 0) {
-                    setProgress(1000, (received * 1000 / total).toInt(), false)
-                } else {
-                    setProgress(0, 0, true)
-                }
+                if (progress.perMille != null) setProgress(1000, progress.perMille, false) else setProgress(0, 0, true)
             }
             .build()
     }

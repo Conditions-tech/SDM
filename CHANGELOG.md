@@ -33,6 +33,8 @@ SDM for Android 1.3.0 (lyrics in your letters, YouTube downloads fixed).
   range), and a link YouTube refuses (403) is swapped for a fresh one. yt-dlp 2026.12.12.
 - A video link in Add URL offers "Turn on video pages" right there, and a pasted one starts on 720p.
 - The third-party notices now include whisper.cpp's licence (MIT).
+- The download notification says "Making the MP3…" or "Joining video and sound…" instead of stopping at the last megabyte.
+- Writing lyrics no longer says "Downloading the Whisper model" when the model is already there.
 - Pausing a download the moment it starts no longer leaves it stuck on "downloading".
 - The music notification shows the song's cover (or a tile in the glow's colours), so it isn't plain white.
 - The glow is now big clouds of colour that fill the whole screen and blend, brighter and

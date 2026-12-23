@@ -24,6 +24,7 @@ class SubtitleMakerTest {
     private val modelBytes = "model".toByteArray()
     private lateinit var model: WhisperModel
     private var downloads = 0
+    private var hold: CountDownLatch? = null // keeps the fake engine waiting
 
     private fun setUp(engine: SpeechEngine): Pair<SubtitleMaker, SubtitleStore> {
         val sha = WhisperModels.sha256(File(folder.newFolder(), "m").apply { writeBytes(modelBytes) })
@@ -38,7 +39,10 @@ class SubtitleMakerTest {
 
     /** Two pieces of 2 s each; Whisper "hears" one line per piece. */
     private open inner class Fake : SpeechEngine {
-        override fun durationMs(uri: String) = 4_000L
+        override fun durationMs(uri: String): Long {
+            hold?.await(5, TimeUnit.SECONDS)
+            return 4_000L
+        }
         override fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) {
             onChunk(FloatArray(32_000), 0)
             onChunk(FloatArray(32_000), 2_000)
@@ -62,7 +66,11 @@ class SubtitleMakerTest {
         assertEquals("ja", done.language)
         assertEquals(listOf(Captions.Cue(100, 1_500, "Hello"), Captions.Cue(2_100, 3_500, "Hello")), store.load("id:1"))
         maker.dismiss()
-        maker.start("content://v/1", "id:1", "Film", model)
+        val held = CountDownLatch(1)
+        hold = held
+        maker.start("content://v/2", "id:2", "Another film", model)
+        assertEquals(SubtitleJob.Phase.LISTENING, maker.job.value!!.phase) // never "downloading" again
+        held.countDown()
         maker.await()
         assertEquals(1, downloads)
     }

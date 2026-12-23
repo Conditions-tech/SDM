@@ -72,7 +72,9 @@ class SubtitleMaker(
     fun start(uri: String, key: String, title: String, model: WhisperModel, forLyrics: Boolean = false, language: String = "auto"): Boolean {
         if (state.value?.running == true) return false
         cancelled = false
-        state.value = SubtitleJob(key, title, model, SubtitleJob.Phase.DOWNLOADING_MODEL, forLyrics = forLyrics)
+        // A model is downloaded once; saying "downloading" for later songs looked like it was fetched each time.
+        val first = if (models.has(model)) SubtitleJob.Phase.LISTENING else SubtitleJob.Phase.DOWNLOADING_MODEL
+        state.value = SubtitleJob(key, title, model, first, forLyrics = forLyrics)
         worker = scope.launch(Dispatchers.Default) { run(uri, key, model, forLyrics, language) }
         return true
     }

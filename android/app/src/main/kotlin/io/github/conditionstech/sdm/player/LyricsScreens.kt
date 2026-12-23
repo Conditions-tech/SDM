@@ -296,7 +296,7 @@ private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, title: String
                     Row(Modifier.fillMaxWidth().clickable { picked = option }.padding(vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                         RadioButton(selected = model == option, onClick = { picked = option })
                         Column {
-                            Text(option.label + if (hasModel(option)) " (downloaded)" else " (${option.bytes / 1_000_000} MB download)", style = MaterialTheme.typography.bodyLarge)
+                            Text(option.label + if (hasModel(option)) " (downloaded)" else " (${option.bytes / 1_000_000} MB, downloads once)", style = MaterialTheme.typography.bodyLarge)
                         }
                     }
                 }
