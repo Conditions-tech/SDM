@@ -833,3 +833,7 @@ phone) to later and asked for the three steps below first (ADR-0026).
     540 MB model with word timing (ADR-0029).
   - After a quick skip the player gave the new song's id with the old title, so lyrics were saved
     for the wrong song.
+- Android 1.3.1 (prepared 2026-12-23), from a user's screen recording of 1.3.0: "Delete file" closed
+  SDM (`MediaStore.createDeleteRequest` refuses Downloads addresses; reproduced on the emulator), and a
+  YouTube link was saved as `supported_browsers.html` because video pages were off. Checked on the
+  Android 37 emulator: YouTube to MP4 and MP3, Convert, and deleting a video and a text file.

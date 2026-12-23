@@ -1,7 +1,16 @@
-# SDM for Android 1.3.0
+# SDM for Android 1.3.1
 
-SDM (Smart Download Manager) for Android: free and open source (Apache-2.0). This version makes
-lyrics much better and fixes YouTube downloads.
+SDM (Smart Download Manager) for Android: free and open source (Apache-2.0). This version
+fixes problems that users reported in 1.3.0. Please update.
+
+## Fixed in 1.3.1
+
+- **"Delete file" no longer closes the app.** SDM asks first, then deletes the file.
+- **YouTube links save the video, not a web page.** Paste the link, tap Download, accept the notice
+  once, and choose 720p, 1080p, MP3 or M4A. If you have a `supported_browsers.html` file from
+  before, delete it and add the link again.
+- **Clear messages instead of a sudden close** when a video or MP3 can't be made, with Retry.
+- **Convert** appears only for video and sound files.
 
 ## New in 1.3.0
 
@@ -46,7 +55,7 @@ lyrics much better and fixes YouTube downloads.
 
 ## Install or update
 
-1. Download `SDM-android-1.3.0.apk` below on your phone.
+1. Download `SDM-android-1.3.1.apk` below on your phone.
 2. Open it. Android asks to allow installs from your browser or Files app: allow it once.
    Updating keeps your download history and settings.
 3. Needs **Android 10 or newer** on a **64-bit** phone (nearly all phones from the last 6 years).

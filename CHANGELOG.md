@@ -6,6 +6,19 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+## [android-1.3.1] - unreleased
+
+SDM for Android 1.3.1 (fixes from users' reports).
+
+- "Delete file" in Downloads no longer closes SDM. Android's own delete question accepts only songs,
+  videos and pictures and threw an error for SDM's downloads; SDM now asks by itself and deletes
+  the file it saved.
+- A YouTube, Facebook, Instagram... link is never saved as a web page ("supported_browsers.html")
+  any more: Download first offers to turn on video pages, then saves 720p, 1080p, MP3 or M4A.
+- An error while joining a video or making an MP3 now shows a message with Retry, instead of closing SDM.
+- Convert is offered only for video and sound files, and says so when a file isn't one.
+- A download that starts just as another one finishes can no longer make Android close SDM.
+
 ## [1.5.0] - 2026-12-23
 
 ### Added
