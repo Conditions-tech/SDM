@@ -6,7 +6,9 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
-### SDM for Android
+## [android-1.3.0] - 2026-12-23
+
+SDM for Android 1.3.0 (lyrics in your letters, YouTube downloads fixed).
 
 - Music remembers the last queue, song and place after SDM is closed, and keeps Repeat and Shuffle.
 - Lyrics: songs saved from video pages are found much more often (titles with "__", both
@@ -16,8 +18,9 @@ while SDM is in 0.x.
   and Whisper's lines appear as they are heard. "Wrong?" drops lyrics that don't fit.
 - Whisper lyrics: choose the song's language (guessed from the title). Nonsense lines (wrong
   letters, one sound repeated) are dropped, and when the song can't be understood, SDM says so instead of showing wrong words.
-- Whisper is faster: it uses only the phone's fast cores (a test minute: 33 s instead of 51 s),
-  doesn't retry singing it can't understand, and gives up after a minute and a half of nonsense.
+- Whisper is faster: fewer threads that no longer wait for the phone's slow cores (a test minute with Fast:
+  12 s instead of 21 s), no retries on singing it can't understand, and it gives up after a minute
+  and a half of nonsense.
 - Whisper can now write Bangla lyrics: it hears Bangla far better when told to listen for Hindi, so
   SDM does that and writes Bengali letters. Spellings are not always right.
 - Skipping songs quickly no longer saves one song's lyrics for the next. Lyrics already saved from
@@ -26,6 +29,8 @@ while SDM is in 0.x.
   was. Bangla stays in Bengali letters. The next song's lyrics open at their first line.
 - Video pages: YouTube downloads no longer crawl at about 30 KB/s (streams are asked for as a byte
   range), and a link YouTube refuses (403) is swapped for a fresh one. yt-dlp 2026.12.12.
+- A video link in Add URL offers "Turn on video pages" right there, and a pasted one starts on 720p.
+- The third-party notices now include whisper.cpp's licence (MIT).
 - Pausing a download the moment it starts no longer leaves it stuck on "downloading".
 - The music notification shows the song's cover (or a tile in the glow's colours), so it isn't plain white.
 - The glow is now big clouds of colour that fill the whole screen and blend, brighter and

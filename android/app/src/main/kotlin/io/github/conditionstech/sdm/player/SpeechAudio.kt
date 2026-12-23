@@ -205,7 +205,10 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
     private val appContext = context.applicationContext
     private val audio = SpeechAudio(appContext)
     private var loaded: Pair<String, Long>? = null
-    private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
+    // whisper.cpp's threads wait for each other by spinning, so more than there are free fast cores
+    // slows all of them (a minute of song on 8 cores: 6 threads 21 s, 3 threads 12 s, 2026-12-23).
+    // Don't tie them to the fast cores: Android switches some off, and the job then hung for ever.
+    private val threads = (Runtime.getRuntime().availableProcessors() / 2 - 1).coerceIn(2, 4)
 
     override fun durationMs(uri: String): Long = audio.durationMs(Uri.parse(uri))
 

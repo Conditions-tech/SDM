@@ -285,7 +285,7 @@ private fun WriteLyricsDialog(hasModel: (WhisperModel) -> Boolean, title: String
                 }
                 if (language == LyricLanguage.AUTO || language == LyricLanguage.BANGLA) {
                     Text(if (language == LyricLanguage.AUTO) "If you know the language, choose it: Whisper often mistakes Bangla for Hindi."
-                        else "Bangla is hard for Whisper: expect some wrong spellings. Press and hold a line to fix it.",
+                        else "Bangla is hard for Whisper: use Better, and expect wrong spellings. Press and hold a line to fix it.",
                         style = MaterialTheme.typography.bodySmall, color = SdmColors.Muted)
                 }
                 Spacer(Modifier.height(12.dp))

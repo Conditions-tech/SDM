@@ -135,7 +135,7 @@ class SubtitleMaker(
                 val answer = engine.transcribe(models.file(model), samples, !forLyrics, if (forLyrics) singing.listenFor else language, listener)
                 if (hopeless) {
                     lyrics?.delete(key)
-                    throw SubtitleException(NOT_UNDERSTOOD)
+                    throw SubtitleException(notUnderstood(model))
                 }
                 answer ?: throw CancellationException("stopped")
                 val heard = WhisperText.parse(answer, offsetMs = startMs)
@@ -153,7 +153,7 @@ class SubtitleMaker(
             }
             if (forLyrics && nonsense > cues.size) { // mostly nonsense: the few other lines aren't to be trusted either
                 lyrics?.delete(key)
-                throw SubtitleException(NOT_UNDERSTOOD)
+                throw SubtitleException(notUnderstood(model))
             }
             update {
                 if (cues.isEmpty()) {
@@ -177,7 +177,8 @@ class SubtitleMaker(
 }
 
 private const val GIVE_UP_MS = 89_000L
-private const val NOT_UNDERSTOOD = "Whisper couldn't make out the words of this song. A .lrc file from the internet works best here."
+private fun notUnderstood(model: WhisperModel) = "Whisper couldn't make out the words of this song. " +
+    if (model == WhisperModel.BASE) "Try again with Better: it understands far more, above all in Bangla." else "A .lrc file from the internet works best here."
 
 /** Shown under lyrics Whisper wrote. */
 const val WHISPER = "Whisper on this phone"
