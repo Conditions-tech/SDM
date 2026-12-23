@@ -27,6 +27,7 @@ from sdm.engine.proxy import parse_proxy
 from sdm.media.ffmpeg import INSTALL_HINT, find_ffmpeg
 from sdm.media.ytdlp import INSTALL_HINT as YTDLP_HINT
 from sdm.media.ytdlp import LOGIN_BROWSERS, TERMS_NOTICE, find_ytdlp
+from sdm.ui.glow import GLOW_LABELS, GLOW_MODES, windows_animations_on
 from sdm.ui.preferences import MAX_SPEED_LIMIT_KIB, Preferences
 from sdm.ui.theme import MODE_LABELS, MODES
 
@@ -82,6 +83,24 @@ class SettingsDialog(QDialog):
         self.animations_check = QCheckBox("Animations (gliding progress bars, glowing rows)")
         self.animations_check.setChecked(preferences.animations)
         general_form.addRow(self.animations_check)
+
+        self.glow_box = QComboBox()
+        for mode in GLOW_MODES:
+            self.glow_box.addItem(GLOW_LABELS[mode], mode)
+        self.glow_box.setCurrentIndex(max(0, self.glow_box.findData(preferences.glow)))
+        general_form.addRow("Moving colours:", self.glow_box)
+        glow_note = QLabel(
+            "Soft colours drift behind SDM's window while you use it. "
+            + (
+                "Same as Windows: they move, because Windows' animations are on."
+                if windows_animations_on()
+                else "Same as Windows: they stand still, because Windows' animations are off. "
+                "Choose On to see them move."
+            )
+        )
+        glow_note.setWordWrap(True)
+        glow_note.setProperty("muted", True)
+        general_form.addRow(glow_note)
 
         # Connections
         self.connections_spin = QSpinBox()
@@ -225,6 +244,7 @@ class SettingsDialog(QDialog):
             keep_in_tray=self.tray_check.isChecked(),
             theme=self.theme_box.currentData(),
             animations=self.animations_check.isChecked(),
+            glow=self.glow_box.currentData(),
             ffmpeg_path=self.ffmpeg_edit.text().strip(),
             video_enabled=self.video_check.isChecked(),
             ytdlp_path=self.ytdlp_edit.text().strip(),

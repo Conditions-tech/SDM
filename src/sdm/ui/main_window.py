@@ -8,7 +8,7 @@ from dataclasses import replace
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QEvent, QPoint, QSize, Qt, Signal
-from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QKeySequence
+from PySide6.QtGui import QAction, QCloseEvent, QGuiApplication, QKeySequence, QPainter
 from PySide6.QtWidgets import (
     QAbstractItemView,
     QApplication,
@@ -34,6 +34,7 @@ from sdm.ui.add_url_dialog import AddUrlDialog
 from sdm.ui.controller import DownloadController, finished_file, summarize
 from sdm.ui.convert_dialog import ConvertDialog
 from sdm.ui.download_model import COLUMNS, NAME, PROGRESS, STATUS
+from sdm.ui.glow import WindowGlow
 from sdm.ui.glyphs import ICON_SIZE, glyph
 from sdm.ui.icons import app_icon
 from sdm.ui.motion import RowMotion, animations_wanted, fade_in
@@ -41,7 +42,7 @@ from sdm.ui.scheduler_dialog import SchedulerDialog
 from sdm.ui.settings_dialog import SettingsDialog, ask_video_terms
 from sdm.ui.setup_wizard import SetupWizard
 from sdm.ui.sidebar import DownloadFilter, Sidebar
-from sdm.ui.theme import apply_theme, colors_for
+from sdm.ui.theme import apply_theme, colors_for, glass
 from sdm.ui.tool_setup_dialog import ToolSetupDialog
 from sdm.ui.widgets import DetailsPanel, DownloadTable, GlowDelegate, ProgressDelegate
 
@@ -93,6 +94,7 @@ class MainWindow(QMainWindow):
         self._handoffs: deque[DownloadRequest] = deque()  # browser links waiting for a dialog
         self.handoff_dialog: AddUrlDialog | None = None
         self.setWindowTitle("SDM - Smart Download Manager")
+        self.glow: WindowGlow | None = None  # set once the list below exists
         self.resize(900, 500)
 
         # The view shows the model through a filter (the category box); rows on screen are
@@ -100,6 +102,7 @@ class MainWindow(QMainWindow):
         self.proxy = DownloadFilter(self)  # M13: chosen in the sidebar
         self.proxy.setSourceModel(controller.model)
         self.download_table = DownloadTable(self)
+        self.download_table.setObjectName("downloads")  # for the stylesheet
         self.download_table.setModel(self.proxy)
         self.download_table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.download_table.setSelectionMode(QAbstractItemView.SelectionMode.ExtendedSelection)
@@ -120,11 +123,16 @@ class MainWindow(QMainWindow):
         # The owner's request (2026-12-04): gliding progress bars and a glow on new, finished
         # and failed rows, as in the Android app (motion.py).
         self.motion = RowMotion(self, enabled=animations_wanted(controller.preferences))
-        self.motion.changed.connect(self.download_table.viewport().update)
+        self.motion.changed.connect(self._repaint_moving)
         self.download_table.setItemDelegate(GlowDelegate(self, self.motion))
         self.download_table.setItemDelegateForColumn(PROGRESS, ProgressDelegate(self, self.motion))
         controller.model.rowsInserted.connect(self._glow_new_rows)
         controller.model.state_changed.connect(self._glow_state)
+        # The owner's request (2026-12-23): soft moving colours behind the window (glow.py).
+        self.glow = WindowGlow(
+            self, controller.preferences.glow, prepare=self.download_table.keep_rows
+        )
+        self.download_table.glow_frame = lambda: self.glow.painting
         self.download_table.verticalHeader().setDefaultSectionSize(34)
         self.download_table.setIconSize(QSize(20, 20))  # the file-type icons (M13)
         self.download_table.setShowGrid(False)
@@ -245,6 +253,7 @@ class MainWindow(QMainWindow):
         self.about_action.triggered.connect(self.show_about)
         # M13: icons with a short label underneath.
         self.toolbar = toolbar = self.addToolBar("Main")
+        toolbar.setObjectName("mainToolbar")  # for the stylesheet
         toolbar.setMovable(False)
         toolbar.setIconSize(ICON_SIZE)
         toolbar.setToolButtonStyle(Qt.ToolButtonStyle.ToolButtonTextUnderIcon)
@@ -465,11 +474,13 @@ class MainWindow(QMainWindow):
     def apply_preferences(self, preferences) -> None:
         self.motion.set_enabled(animations_wanted(preferences))
         old_default = self.controller.preferences.default_folder
-        old_theme = self.controller.preferences.theme
+        old_look = (self.controller.preferences.theme, self.controller.preferences.glow)
         self.controller.set_preferences(preferences)
-        if preferences.theme != old_theme and QApplication.instance() is not None:
-            apply_theme(QApplication.instance(), preferences.theme)
+        app = QApplication.instance()
+        if (preferences.theme, preferences.glow) != old_look and app is not None:
+            apply_theme(app, preferences.theme, glow=preferences.glow != "off")
             self.refresh_icons()
+            self.glow.set_mode(preferences.glow)
         if preferences.default_folder != old_default:
             self._default_folder = self._preferred_folder()
 
@@ -742,6 +753,25 @@ class MainWindow(QMainWindow):
         sidebar = self.body.saveState().toBase64().data().decode("ascii")
         self.controller.store.set_setting(_LAYOUT_KEYS[3], sidebar)
 
+    def _repaint_moving(self, ids: set[int] | None) -> None:
+        """Repaint only the rows that are moving, not the whole list, each frame."""
+        table = self.download_table
+        if ids is None:
+            table.viewport().update()
+            return
+        for download_id in ids:
+            row = self.controller.model.row_of(download_id)
+            if row is None:
+                continue
+            index = self.proxy.mapFromSource(self.controller.model.index(row, PROGRESS))
+            if not index.isValid():
+                continue  # hidden by the sidebar's choice
+            rect = table.visualRect(index)
+            if download_id in self.motion.whole_rows:
+                rect.setLeft(0)
+                rect.setRight(table.viewport().width())
+            table.viewport().update(rect)
+
     def _glow_new_rows(self, _parent, first: int, last: int) -> None:
         for row in range(first, last + 1):
             self.motion.glow(self.controller.model.record_at(row).id, "new")
@@ -838,6 +868,17 @@ class MainWindow(QMainWindow):
             action.setIcon(glyph(name, colours["text"], disabled=colours["muted"]))
         self.sidebar.set_colours(colours["text"])
         self.controller.model.set_dark(dark)
+        see_through = app is not None and bool(app.property("sdm_glow"))
+        self.download_table.glass = glass(dark, "panel") if see_through else None
+        self.glow.dark = dark
+        self.update()
+
+    def paintEvent(self, event) -> None:
+        if self.glow is None or self.download_table.glass is None:
+            super().paintEvent(event)
+            return
+        painter = QPainter(self)
+        self.glow.paint(painter)
 
     def changeEvent(self, event: QEvent) -> None:
         # The look changed (Settings, or Windows switching to dark): redraw the icons.

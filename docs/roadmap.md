@@ -541,7 +541,7 @@ Facebook one; on a page with no video it ends with "Unsupported URL" (checked on
 Claude's sandbox couldn't reach facebook.com). Stories need a login, which SDM never uses
 (ADR-0020). SDM's reason now says to open the video on its own page and that stories and
 private posts need a login (`NO_VIDEO_TEXT`, `LOGIN_TEXT` in `sdm.media.ytdlp`); extension
-README updated. Not released yet.
+README updated. The owner tried it and approved it.
 
 ## 1.3.0: web media fixes (2026-11-22)
 
@@ -768,6 +768,14 @@ whole phone's media after Android's permission. Steps (each to be approved befor
 - M17d (done): release 1.1.0 together with M18a-c: version 1.1.0 (code 2), release notes,
   CHANGELOG, README; every check run again (engine and app tests, lint, debug build) and the
   phone checked. Not done: reordering songs inside a playlist.
+
+## 1.5.0: moving colours on Windows (2026-12-23)
+
+The owner's request (2026-12-23): the Android app's drifting colours in the Windows app. The
+owner approved a preview, then it was built (ADR-0030): `ui/glow.py`, see-through panels in
+`ui/theme.py`, a kept picture of the rows in `DownloadTable`, and Settings > General > Moving
+colours. The Windows app has no music player, so there is no beat to follow. Processor use
+before and after: docs/research/window-glow-cpu.md. The owner tried it and approved it.
 
 ## M18: English subtitles on Android (in progress)
 

@@ -46,8 +46,8 @@ class _Row:
 # M13: the Status column's colour by outcome, for the light and the dark look. Each meets
 # WCAG AA (4.5:1) on the list's background (test_status_colours_are_readable).
 STATUS_COLOURS = {
-    False: {"done": "#15803d", "failed": "#b91c1c", "waiting": "#a16207", "active": "#1d4ed8"},
-    True: {"done": "#4ade80", "failed": "#f87171", "waiting": "#fbbf24", "active": "#7cb0ff"},
+    False: {"done": "#0f6630", "failed": "#b91c1c", "waiting": "#7c4a03", "active": "#1d4ed8"},
+    True: {"done": "#4ade80", "failed": "#ffa3a3", "waiting": "#fbbf24", "active": "#a9cbff"},
 }
 
 
@@ -181,6 +181,9 @@ class DownloadTableModel(QAbstractTableModel):
             self.endRemoveRows()
 
     # ----- reading -----
+
+    def row_of(self, download_id: int) -> int | None:
+        return self._position(download_id)
 
     def record(self, download_id: int) -> DownloadRecord | None:
         position = self._position(download_id)

@@ -855,3 +855,23 @@ deleted. A changed decision gets a new record that supersedes the old one.
   attention off, which costs about a third) and about 540 MB of
   storage, plus about as much memory while it runs. One song was tested, so accuracy on other
   songs is unknown. The model learned from speech, not singing.
+
+## ADR-0030: Moving colours behind the Windows app, drawn on the processor
+
+- **Status:** Accepted (2026-12-23; the owner approved a preview).
+- **Context:** The owner wants the Android app's drifting clouds of colour on Windows. SDM's
+  window is drawn by the processor, and the owner's PC has no separate graphics card. A
+  prototype that redrew everything 12 times a second used 17.5 % of a core when idle; 9 of
+  the 12 ms per picture went on the download list's text, under 1 ms on the clouds.
+- **Decision:** `ui/glow.py` draws four soft gradients at 1/8 size and stretches them behind
+  see-through panels, about 12 times a second. `DownloadTable` keeps a picture of its rows and
+  reuses it when only the colours changed. Waiting changes are painted first, so the kept
+  picture can't be out of date. The colours move only while the window is active. No new
+  dependency; OpenGL was not used, as it depends on graphics drivers and adds memory.
+- **Windows' "Show animations":** it is off on the owner's PC, so following it alone would
+  hide the feature from its owner. The setting has three choices: as Windows (default; the
+  colours show but stand still when Windows' animations are off), On, and Off.
+- **Consequences:** idle use rises from 0 % to about 8 % of one core (13 % in a 1900x1000
+  window) while SDM is the window in use, and to 0 % otherwise. The numbers are in
+  docs/research/window-glow-cpu.md. Text contrast over the moving colours is checked by a
+  test at WCAG AA (4.5:1). Pop-up windows keep the plain look.
