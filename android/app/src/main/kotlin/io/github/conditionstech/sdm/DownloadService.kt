@@ -37,16 +37,14 @@ class DownloadService : Service() {
     override fun onCreate() {
         super.onCreate()
         val app = application as SdmApplication
-        startInForeground(Notifications.progress(this, app.downloads.items.value, app.conversions.items.value))
         scope.launch {
             // Downloads and conversions both keep SDM running.
             // M18d: making subtitles keeps SDM running too.
             combine(app.downloads.items, app.conversions.items, app.subtitleMaker.job) { items, conversions, job -> Triple(items, conversions, job) }
                 .collect { (items, conversions, job) ->
                     val converting = conversions.any { it.state == ConversionState.RUNNING }
-                    if (items.none { it.active } && !converting && job?.running != true) {
-                        stopForeground(STOP_FOREGROUND_REMOVE)
-                        stopSelf()
+                    if (!busy()) {
+                        stopWhenIdle()
                     } else if (job?.running == true && items.none { it.active } && !converting) {
                         Notifications.show(this@DownloadService, Notifications.PROGRESS_ID, Notifications.subtitles(this@DownloadService, job))
                     } else {
@@ -68,7 +66,39 @@ class DownloadService : Service() {
         }
     }
 
-    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int = START_NOT_STICKY
+    /**
+     * Android closes the whole app when a start isn't answered with startForeground, so every
+     * start answers, also one that arrives while the last download is just finishing.
+     */
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStart = startId
+        val app = application as SdmApplication
+        try {
+            startInForeground(Notifications.progress(this, app.downloads.items.value, app.conversions.items.value))
+        } catch (e: IllegalStateException) {
+            // Android 12+ can refuse (started from the background, or the 6 hours a day are used
+            // up). Downloads go on while SDM is open.
+            android.util.Log.w("SDM", "Android refused the background service", e)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (!busy()) stopWhenIdle()
+        return START_NOT_STICKY
+    }
+
+    private var lastStart = 0
+
+    private fun busy(): Boolean {
+        val app = application as SdmApplication
+        return app.downloads.items.value.any { it.active } ||
+            app.conversions.items.value.any { it.state == ConversionState.RUNNING } ||
+            app.subtitleMaker.job.value?.running == true
+    }
+
+    /** Only when no newer start is on its way: Android then keeps the service for that one. */
+    private fun stopWhenIdle() {
+        if (lastStart != 0 && stopSelfResult(lastStart)) stopForeground(STOP_FOREGROUND_REMOVE)
+    }
 
     /** Android 15 limits data-sync services to 6 hours a day: pause everything, resumable later. */
     override fun onTimeout(startId: Int, fgsType: Int) {
@@ -88,7 +118,11 @@ class DownloadService : Service() {
 
     companion object {
         fun start(context: Context) {
-            ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+            try {
+                ContextCompat.startForegroundService(context, Intent(context, DownloadService::class.java))
+            } catch (e: IllegalStateException) { // Android 12+: not allowed from the background
+                android.util.Log.w("SDM", "Android refused the background service", e)
+            }
         }
     }
 }

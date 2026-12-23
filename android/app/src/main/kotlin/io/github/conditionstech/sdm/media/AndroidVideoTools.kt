@@ -64,7 +64,7 @@ class AndroidVideoTools(private val converter: AndroidMediaConverter) : VideoToo
                     continue
                 }
                 val flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                info.set(0, size, extractor.sampleTime, flags)
+                info.set(0, size, extractor.sampleTime.coerceAtLeast(0), flags) // the muxer refuses times before 0
                 muxer.writeSampleData(tracks[next], buffer, info)
                 extractor.advance()
             }

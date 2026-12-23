@@ -28,10 +28,15 @@ object SharedLinks {
      */
     fun looksLikeVideoPage(url: String): Boolean {
         val parsed = url.toHttpUrlOrNull() ?: return false
-        val host = parsed.host.removePrefix("www.").removePrefix("m.")
-        if (VIDEO_SITES.any { host == it || host.endsWith(".$it") }) return true
+        if (isVideoSite(url)) return true
         val last = parsed.pathSegments.lastOrNull().orEmpty()
         return '.' !in last
+    }
+
+    /** True for the known video sites: saving their link as a plain file only gives a web page. */
+    fun isVideoSite(url: String): Boolean {
+        val host = url.toHttpUrlOrNull()?.host ?: return false
+        return VIDEO_SITES.any { host == it || host.endsWith(".$it") }
     }
 
     /** The first acceptable link in [text], or null. */

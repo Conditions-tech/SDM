@@ -55,6 +55,14 @@ fun outputName(sourceName: String, format: ConvertFormat): String {
     return "$stem.${format.extension}"
 }
 
+private val MEDIA = setOf(
+    "mp4", "m4v", "mov", "mkv", "webm", "3gp", "avi", "ts", "flv", "mpg", "mpeg",
+    "mp3", "m4a", "aac", "ogg", "oga", "opus", "flac", "wav", "amr", "mka", "weba",
+)
+
+/** Whether Convert makes sense: a video or sound file, or a name that doesn't say what it is. */
+fun canConvert(name: String): Boolean = name.substringAfterLast('.', "").lowercase().let { it.isEmpty() || it in MEDIA }
+
 /**
  * The conversions shown above the download list (like the Windows Convert window). They are not
  * kept in the history: a conversion stopped by closing the app is simply started again. The
@@ -108,6 +116,9 @@ class Conversions(
         } catch (e: IOException) {
             log("Conversion ${conversion.id} failed", e)
             finish(conversion.id, output) { it.copy(state = ConversionState.FAILED, error = "The converted file could not be saved to Download/SDM.") }
+        } catch (e: OutOfMemoryError) {
+            log("Conversion ${conversion.id} failed", e)
+            finish(conversion.id, output) { it.copy(state = ConversionState.FAILED, error = "The phone ran out of memory. Close other apps and try again.") }
         } catch (e: Exception) { // Android's media tools throw plain exceptions for files they can't read
             log("Conversion ${conversion.id} failed", e)
             finish(conversion.id, output) {

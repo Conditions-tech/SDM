@@ -45,10 +45,16 @@ class AndroidMediaConverter(private val context: Context) : MediaConverter {
             }
         }
 
+    private fun open(extractor: MediaExtractor, source: FileDescriptor) = try {
+        extractor.setDataSource(source)
+    } catch (e: java.io.IOException) {
+        throw ConversionException("This file isn't a video or sound that Android can read.")
+    }
+
     private suspend fun rewrap(source: FileDescriptor, output: File, audioOnly: Boolean, onProgress: (Float) -> Unit) {
         val extractor = MediaExtractor()
         try {
-            extractor.setDataSource(source)
+            open(extractor, source)
             val muxer = MediaMuxer(output.path, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
             var started = false
             try {
@@ -94,7 +100,7 @@ class AndroidMediaConverter(private val context: Context) : MediaConverter {
                     val size = extractor.readSampleData(buffer, 0)
                     if (size < 0) break
                     val flags = if (extractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC != 0) MediaCodec.BUFFER_FLAG_KEY_FRAME else 0
-                    info.set(0, size, extractor.sampleTime, flags)
+                    info.set(0, size, extractor.sampleTime.coerceAtLeast(0), flags) // the muxer refuses times before 0
                     muxer.writeSampleData(trackMap.getValue(extractor.sampleTrackIndex), buffer, info)
                     if (duration > 0) onProgress(extractor.sampleTime.toFloat() / duration)
                     extractor.advance()
@@ -112,7 +118,7 @@ class AndroidMediaConverter(private val context: Context) : MediaConverter {
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
         try {
-            extractor.setDataSource(source)
+            open(extractor, source)
             val track = (0 until extractor.trackCount).firstOrNull {
                 extractor.getTrackFormat(it).getString(MediaFormat.KEY_MIME).orEmpty().startsWith("audio/")
             } ?: throw ConversionException("This file has no sound.")

@@ -105,14 +105,18 @@ class VideoDownloadsTest {
 
         override suspend fun merge(video: File, audio: File, output: File) {
             merging.countDown()
+            mediaError?.let { throw it }
             mergeMayFinish.await(5, TimeUnit.SECONDS)
             output.writeBytes(video.readBytes() + audio.readBytes())
         }
 
-        override suspend fun audio(source: File, format: ConvertFormat, output: File) =
+        override suspend fun audio(source: File, format: ConvertFormat, output: File) {
+            mediaError?.let { throw it }
             output.writeBytes(format.name.toByteArray() + source.readBytes())
+        }
     }
 
+    @Volatile private var mediaError: Throwable? = null
     private val merging = java.util.concurrent.CountDownLatch(1)
     private var mergeMayFinish = java.util.concurrent.CountDownLatch(0)
 
@@ -196,6 +200,34 @@ class VideoDownloadsTest {
         withSubtitles.waitFor(withSubtitles.add("$base/watch?v=11", VideoChoice.MP3)) { it.state == DownloadState.COMPLETED }
         assertTrue(savedSubtitles.isEmpty())
         assertTrue(requests.none { it.url.encodedPath == "/captions.vtt" })
+    }
+
+    /** Users' report: Android's media tools throw plain exceptions; one of them closed the whole app. */
+    @Test
+    fun aMediaToolErrorFailsTheDownloadInsteadOfClosingTheApp() {
+        val escaped = CopyOnWriteArrayList<Throwable>()
+        val before = Thread.getDefaultUncaughtExceptionHandler()
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> escaped.add(e) }
+        try {
+            val list = downloads()
+            val errors = listOf(IllegalStateException("muxer"), java.io.IOException("no space"), OutOfMemoryError("test"))
+            for ((n, error) in errors.withIndex()) {
+                for (choice in listOf(VideoChoice.P720, VideoChoice.MP3)) {
+                    mediaError = error
+                    val id = list.add("$base/watch?v=e$n$choice", choice)
+                    val failed = list.waitFor(id) { !it.active }
+                    assertEquals(DownloadState.FAILED, failed.state)
+                    assertTrue(failed.error!!, failed.error!!.isNotBlank())
+                    mediaError = null // Resume works, and keeps what was already downloaded
+                    list.resume(id)
+                    list.waitFor(id) { it.state == DownloadState.COMPLETED }
+                }
+            }
+            assertTrue(work.listFiles()!!.toList().toString(), work.listFiles()!!.isEmpty())
+            assertTrue(escaped.toString(), escaped.isEmpty())
+        } finally {
+            Thread.setDefaultUncaughtExceptionHandler(before)
+        }
     }
 
     @Test

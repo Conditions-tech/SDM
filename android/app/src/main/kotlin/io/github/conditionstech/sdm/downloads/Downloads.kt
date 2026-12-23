@@ -55,6 +55,7 @@ class Downloads(
     /** Receives a saved video's address (Download/SDM) and its subtitles. */
     private val onSubtitles: (savedUri: String, cues: List<Captions.Cue>) -> Unit = { _, _ -> },
     private val newLinkWaitMs: Long = 1_000,
+    private val log: (String, Throwable) -> Unit = { _, _ -> }, // Android's log on the phone
 ) {
     private val lock = Any()
     private val jobs = HashMap<Long, Job>()
@@ -237,6 +238,16 @@ class Downloads(
             fail(id, e.message ?: "SDM could not read this video page.")
         } catch (e: ConversionException) {
             fail(id, e.message ?: "The video could not be saved.")
+        } catch (e: IOException) {
+            log("Download $id failed", e)
+            fail(id, "The file could not be written. Check the phone's free space, then tap Retry.")
+        } catch (e: OutOfMemoryError) {
+            log("Download $id failed", e)
+            fail(id, "The phone ran out of memory. Close other apps, then tap Retry.")
+        } catch (e: Exception) {
+            // Android's media tools throw plain exceptions. Uncaught, one of them closed the whole app.
+            log("Download $id failed", e)
+            fail(id, "Android could not save this ${if (item.videoChoice != null) "video or sound" else "file"} (${e.javaClass.simpleName}).")
         }
     }
 
@@ -330,10 +341,15 @@ class Downloads(
             plan.audio != null -> "Joining video and sound…"
             else -> "Saving…"
         })
-        when {
-            choice.audioOnly -> tools.audio(files.last(), if (choice == VideoChoice.MP3) ConvertFormat.MP3 else ConvertFormat.M4A, output)
-            plan.audio != null -> tools.merge(files[0], files[1], output)
-            else -> files[0].copyTo(output)
+        try {
+            when {
+                choice.audioOnly -> tools.audio(files.last(), if (choice == VideoChoice.MP3) ConvertFormat.MP3 else ConvertFormat.M4A, output)
+                plan.audio != null -> tools.merge(files[0], files[1], output)
+                else -> files[0].copyTo(output)
+            }
+        } catch (e: Throwable) {
+            output.delete() // half a file; the downloaded streams stay for Retry
+            throw e
         }
         val subtitles = if (choice.audioOnly || !wantSubtitles()) emptyList() else {
             stage(id, "Getting English subtitles…")

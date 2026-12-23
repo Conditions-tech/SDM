@@ -130,4 +130,10 @@ class ConversionsTest {
         assertEquals("noext.mp4", outputName("noext", ConvertFormat.MP4))
         assertEquals(".hidden.mp3", outputName(".hidden", ConvertFormat.MP3))
     }
+
+    @Test
+    fun onlyVideoAndSoundOfferConvert() {
+        for (name in listOf("clip.mp4", "Song.MP3", "a.b.webm", "noext")) assertEquals(name, true, canConvert(name))
+        for (name in listOf("supported_browsers.html", "report.pdf", "app.zip")) assertEquals(name, false, canConvert(name))
+    }
 }

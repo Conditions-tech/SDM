@@ -115,6 +115,7 @@ import io.github.conditionstech.sdm.media.Conversions
 import io.github.conditionstech.sdm.media.ConvertFormat
 import io.github.conditionstech.sdm.media.ConvertInput
 import io.github.conditionstech.sdm.media.VideoChoice
+import io.github.conditionstech.sdm.media.canConvert
 import io.github.conditionstech.sdm.engine.SdmException
 import io.github.conditionstech.sdm.engine.Units
 
@@ -347,8 +348,12 @@ private fun AddUrlDialog(
     var choice by remember { mutableStateOf(initialChoice) } // null: the file itself
     var notice by remember { mutableStateOf(false) }
     val videoLink = remember(url) { SharedLinks.looksLikeVideoPage(url.trim()) }
+    // On these sites "File" would only save the web page itself (users' report: a YouTube link
+    // became supported_browsers.html), so it is never used for them.
+    val videoSite = remember(url) { SharedLinks.isVideoSite(url.trim()) }
+    val chosen = choice ?: if (videoSite) VideoChoice.P720 else null
     if (notice) {
-        VideoPagesNotice(onDismiss = { notice = false }) { onVideoPages(); choice = VideoChoice.P720; notice = false }
+        VideoPagesNotice(onDismiss = { notice = false }) { onVideoPages(); choice = choice ?: VideoChoice.P720; notice = false }
     }
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -384,9 +389,9 @@ private fun AddUrlDialog(
                 // Download as (M15b): the file at this address, or a video page read by yt-dlp.
                 Text("Download as", style = MaterialTheme.typography.labelLarge)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(selected = choice == null, onClick = { choice = null }, label = { Text("File") })
+                    if (!videoSite) FilterChip(selected = chosen == null, onClick = { choice = null }, label = { Text("File") })
                     for (option in VideoChoice.entries) {
-                        FilterChip(selected = choice == option, onClick = { choice = option }, label = { Text(option.label) })
+                        FilterChip(selected = chosen == option, onClick = { choice = option }, label = { Text(option.label) })
                     }
                 }
             }
@@ -394,8 +399,12 @@ private fun AddUrlDialog(
         },
         confirmButton = {
             TextButton(onClick = {
+                if (videoSite && !videoPages) { // ask first, then the user picks video or MP3
+                    notice = true
+                    return@TextButton
+                }
                 try {
-                    onAdd(url, choice)
+                    onAdd(url, chosen)
                 } catch (e: SdmException) {
                     error = e.message
                 }
@@ -451,7 +460,7 @@ private fun DownloadRow(item: DownloadItem, downloads: Downloads, onConvert: () 
                         TextButton(onClick = { downloads.remove(item.id) }) { Text("Remove") }
                     }
                     DownloadState.COMPLETED -> {
-                        if (item.savedUri != null) TextButton(onClick = onConvert) { Text("Convert") }
+                        if (item.savedUri != null && canConvert(item.savedName ?: item.fileName.orEmpty())) TextButton(onClick = onConvert) { Text("Convert") }
                         TextButton(onClick = { downloads.remove(item.id) }) { Text("Remove") }
                         item.savedUri?.let { uri ->
                             TextButton(onClick = { deleteFile(io.github.conditionstech.sdm.library.DeleteTarget(uri, item.savedName ?: item.fileName.orEmpty())) }) {

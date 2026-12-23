@@ -47,4 +47,13 @@ class SharedLinksTest {
             "https://example.com/clip.mp4", "https://cdn.example.com/a/b/report.pdf?x=1",
         )) assertEquals(file, false, SharedLinks.looksLikeVideoPage(file))
     }
+
+    /** Users' report: this link was saved as "supported_browsers.html" instead of the video. */
+    @Test
+    fun knownVideoSitesAreNeverSavedAsAPlainFile() {
+        for (page in listOf("https://youtu.be/nKLcOe0f1Gk?si=Cm", "https://www.youtube.com/watch?v=1", "https://m.facebook.com/watch/1", "https://vm.tiktok.com/x"))
+            assertEquals(page, true, SharedLinks.isVideoSite(page))
+        for (other in listOf("https://example.com/videos/cats", "https://notyoutube.com/a", "https://netflix.com", "youtube", ""))
+            assertEquals(other, false, SharedLinks.isVideoSite(other))
+    }
 }

@@ -116,6 +116,7 @@ class SdmApplication : Application() {
                     subtitles.save(SubtitleStore.keyFor(it), cues)
                 }
             },
+            log = { message, error -> android.util.Log.w("SDM", message, error) },
         )
         conversions = Conversions(
             converter = mediaConverter,
