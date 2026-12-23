@@ -10,6 +10,7 @@ from sdm.bridge.browsers import BY_KEY
 from sdm.engine.proxy import parse_proxy
 from sdm.media.ytdlp import LOGIN_BROWSERS, QUALITIES
 from sdm.storage.database import DownloadStore
+from sdm.ui.glow import GLOW_MODES
 
 MAX_SPEED_LIMIT_KIB = 1_000_000  # KB/s; about 1 GB/s, i.e. "no practical limit"
 MAX_FOLDER_LENGTH = 1000
@@ -35,6 +36,7 @@ class Preferences:
     video_quality: str = "1080p"  # the quality chosen last time, offered first (M12)
     video_login_browser: str = ""  # "" = no login; else a key of LOGIN_BROWSERS (M15, opt-in)
     animations: bool = True  # gliding bars, row glows, fades (Settings > General)
+    glow: str = "system"  # the moving colours: "system" (as Windows), "on" or "off"
     proxy: str = ""  # "" = direct; else an HTTP proxy "http://host:port" (M16, ADR-0022)
 
     @property
@@ -56,6 +58,8 @@ class Preferences:
             values["connections"] = default.connections
         if values["theme"] not in ("system", "light", "dark"):
             values["theme"] = default.theme
+        if values["glow"] not in GLOW_MODES:
+            values["glow"] = default.glow
         if values["browsers"] != "?" and not set(filter(None, values["browsers"].split(","))) <= (
             BY_KEY.keys()
         ):

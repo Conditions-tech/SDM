@@ -14,8 +14,8 @@ from PySide6.QtGui import QColor
 
 GLOW_SECONDS = 1.4
 GLOW_COLOURS = {"new": "#3b82f6", "done": "#22c55e", "failed": "#ef4444"}
-FRAME_MS = 16  # about 60 frames a second
-_EASE = 0.18  # the share of the remaining distance a bar covers each frame
+FRAME_MS = 33  # about 30 frames a second: half the work of 60, and still smooth
+_EASE = 0.33  # the share of the remaining distance a bar covers each frame
 
 
 def animations_wanted(preferences) -> bool:
@@ -41,9 +41,10 @@ def fade_in(widget, ms: int = 220) -> None:
 
 
 class RowMotion(QObject):
-    """What the list should draw right now; `changed` asks it to repaint."""
+    """What the list should draw right now; `changed` asks it to repaint: the ids whose rows
+    are moving, or None for the whole list."""
 
-    changed = Signal()
+    changed = Signal(object)
 
     def __init__(self, parent=None, *, enabled: bool = True,
                  clock: Callable[[], float] = time.monotonic) -> None:  # fmt: skip
@@ -53,6 +54,7 @@ class RowMotion(QObject):
         self._shown: dict[int, float] = {}  # the percent each bar shows
         self._target: dict[int, float] = {}
         self._glows: dict[int, tuple[float, str]] = {}  # start time, kind
+        self.whole_rows: set[int] = set()  # moving because of a glow, not only the bar
         self._timer = QTimer(self)
         self._timer.setInterval(FRAME_MS)
         self._timer.timeout.connect(self.tick)
@@ -63,7 +65,7 @@ class RowMotion(QObject):
             self._shown = dict(self._target)
             self._glows.clear()
             self._timer.stop()
-            self.changed.emit()
+            self.changed.emit(None)
 
     def progress(self, download_id: int, percent: float) -> float:
         """The percent to draw for a bar whose real value is `percent`."""
@@ -99,21 +101,26 @@ class RowMotion(QObject):
             table.pop(download_id, None)
 
     def tick(self) -> None:
-        moving = False
+        moving: set[int] = set()
+        ended: set[int] = set()  # drawn once more, at rest
         for download_id, target in self._target.items():
             shown = self._shown.get(download_id, target)
             if abs(target - shown) <= 0.05:
-                self._shown[download_id] = target
+                if shown != target:
+                    self._shown[download_id] = target
+                    ended.add(download_id)
                 continue
             self._shown[download_id] = shown + (target - shown) * _EASE
-            moving = True
+            moving.add(download_id)
         now = self._clock()
+        self.whole_rows = set(self._glows)
         for download_id, (start, _kind) in list(self._glows.items()):
             if now - start >= GLOW_SECONDS:
                 del self._glows[download_id]
+                ended.add(download_id)
             else:
-                moving = True
-        self.changed.emit()
+                moving.add(download_id)
+        self.changed.emit(moving | ended)
         if not moving:
             self._timer.stop()
 

@@ -64,6 +64,56 @@ QProgressBar::chunk {{ background: {accent}; border-radius: 3px; }}
 """
 
 
+# Over the moving colours (glow.py): the main window's own parts become see-through. Names
+# keep these rules off the dialogs, which are the window's children and stay plain.
+# How much of the panel's own colour covers the clouds (test_glow.py checks the contrast).
+# The clouds make the background lighter or darker, so the quiet grey text needs more contrast.
+GLASS_MUTED = {False: "#4a515b", True: "#b4bcc6"}
+GLASS = {"window": 0.28, "sidebar": 0.40, "panel": 0.45, "header": 0.50}
+_GLASS_STYLE = """
+QToolBar#mainToolbar, QMainWindow > QMenuBar {{ background: {glass_window}; }}
+QMainWindow > QStatusBar {{ background: {glass_sidebar}; color: {quiet}; }}
+QMainWindow > QStatusBar QLabel, QFrame#details QLabel[muted="true"] {{ color: {quiet}; }}
+QListWidget#sidebar::item:disabled {{ color: {quiet}; }}
+QMainWindow > QMenuBar::item {{ background: transparent; padding: 4px 8px; }}
+QMainWindow > QMenuBar::item:selected {{ background: {hover}; }}
+QListWidget#sidebar {{ background: {glass_sidebar}; }}
+QTableView#downloads {{ background: transparent; alternate-background-color: {glass_alt}; }}
+QTableView#downloads QHeaderView {{ background: transparent; }}
+QTableView#downloads QHeaderView::section {{ background: {glass_header}; }}
+QFrame#details {{ background: {glass_panel}; }}
+QMainWindow > QSplitter, QMainWindow QSplitter::handle {{ background: transparent; }}
+QTableView#downloads QScrollBar:vertical, QListWidget#sidebar QScrollBar:vertical {{
+    background: transparent; width: 12px; margin: 0; }}
+QTableView#downloads QScrollBar:horizontal, QListWidget#sidebar QScrollBar:horizontal {{
+    background: transparent; height: 12px; margin: 0; }}
+QTableView#downloads QScrollBar::handle, QListWidget#sidebar QScrollBar::handle {{
+    background: {muted}; border-radius: 4px; margin: 2px; min-width: 28px; min-height: 28px; }}
+QTableView#downloads QScrollBar::add-line, QListWidget#sidebar QScrollBar::add-line,
+QTableView#downloads QScrollBar::sub-line, QListWidget#sidebar QScrollBar::sub-line,
+QTableView#downloads QScrollBar::add-page, QListWidget#sidebar QScrollBar::add-page,
+QTableView#downloads QScrollBar::sub-page, QListWidget#sidebar QScrollBar::sub-page {{
+    background: transparent; width: 0; height: 0; }}
+"""
+
+
+def glass(dark: bool, part: str) -> QColor:
+    """The see-through colour of a part of the main window (a key of GLASS)."""
+    key = {"sidebar": "window", "panel": "base"}.get(part, part)
+    colour = QColor(colors_for(dark)[key])
+    colour.setAlphaF(GLASS[part])
+    return colour
+
+
+def alternate_glass(dark: bool) -> QColor:
+    """The faint stripe on every second row."""
+    return QColor(255, 255, 255, 10) if dark else QColor(80, 96, 160, 10)
+
+
+def _css(colour: QColor) -> str:
+    return f"rgba({colour.red()}, {colour.green()}, {colour.blue()}, {colour.alpha()})"
+
+
 def colors_for(dark: bool) -> dict[str, str]:
     return dict(_DARK if dark else _LIGHT)
 
@@ -76,8 +126,11 @@ def is_dark(mode: str, app: QApplication) -> bool:
     return app.styleHints().colorScheme() == Qt.ColorScheme.Dark
 
 
-def apply_theme(app: QApplication, mode: str) -> bool:
-    """Apply the look for `mode` ("system", "light" or "dark"); returns True when dark."""
+def apply_theme(app: QApplication, mode: str, *, glow: bool | None = None) -> bool:
+    """Apply the look for `mode` ("system", "light" or "dark"); returns True when dark.
+    `glow`: whether the main window is see-through over moving colours (None: as before)."""
+    if glow is None:
+        glow = bool(app.property("sdm_glow"))
     mode = mode if mode in MODES else "system"
     dark = is_dark(mode, app)
     colors = colors_for(dark)
@@ -109,7 +162,14 @@ def apply_theme(app: QApplication, mode: str) -> bool:
                  QPalette.ColorRole.ButtonText):  # fmt: skip
         palette.setColor(QPalette.ColorGroup.Disabled, role, QColor(colors["muted"]))
     app.setPalette(palette)
-    app.setStyleSheet(_STYLE.format(**colors))
+    style = _STYLE.format(**colors)
+    if glow:
+        parts = {f"glass_{part}": _css(glass(dark, part)) for part in GLASS}
+        style += _GLASS_STYLE.format(
+            **colors, **parts, quiet=GLASS_MUTED[dark], glass_alt=_css(alternate_glass(dark))
+        )
+    app.setProperty("sdm_glow", glow)
+    app.setStyleSheet(style)
     app.setProperty("sdm_theme_mode", mode)
     app.setProperty("sdm_dark", dark)
     return dark

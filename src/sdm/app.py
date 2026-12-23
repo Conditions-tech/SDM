@@ -85,7 +85,9 @@ def main(argv: list[str] | None = None) -> int:
     interrupted = store.mark_interrupted_on_startup()
 
     controller = DownloadController(store)
-    apply_theme(app, controller.preferences.theme)  # M11: light/dark, following Windows
+    preferences = controller.preferences
+    # M11: light/dark, following Windows; see-through panels over the moving colours.
+    apply_theme(app, preferences.theme, glow=preferences.glow != "off")
     follow_windows(app)
     controller.start()
     app.aboutToQuit.connect(controller.shutdown)  # a second safety net besides closeEvent

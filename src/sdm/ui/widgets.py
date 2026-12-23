@@ -1,5 +1,6 @@
 """Widgets for the main window (M11): the list's progress bars and the details panel."""
 
+from collections.abc import Callable
 from datetime import datetime
 from urllib.parse import urlsplit
 
@@ -7,12 +8,13 @@ from PySide6.QtCore import (
     QItemSelection,
     QItemSelectionModel,
     QModelIndex,
+    QPoint,
     QRect,
     QSize,
     Qt,
     Signal,
 )
-from PySide6.QtGui import QPainter
+from PySide6.QtGui import QColor, QPainter, QPixmap, QRegion
 from PySide6.QtWidgets import (
     QApplication,
     QFormLayout,
@@ -221,6 +223,60 @@ class DownloadTable(QTableView):
         self._band = QRubberBand(QRubberBand.Shape.Rectangle, self.viewport())
         self._origin = None
         self._keep = False
+        # Over the moving colours (glow.py): `glass` is the see-through sheet under the rows
+        # (None: the plain look), and `glow_frame` says whether only the colours are new.
+        self.glass: QColor | None = None
+        self.glow_frame: Callable[[], bool] = lambda: False
+        self._kept: QPixmap | None = None  # the sheet and rows as last drawn
+        self._stale = QRegion()  # the parts of it that changed since
+        self._keeping = False
+
+    def keep_rows(self) -> None:
+        """Bring the kept picture of the rows up to date. Drawing their text is by far the
+        costliest part of the window, so each new picture of the colours reuses it."""
+        if self.glass is None:
+            self._kept = None
+            return
+        viewport = self.viewport()
+        ratio = viewport.devicePixelRatioF()
+        size = viewport.size() * ratio
+        if self._kept is None or self._kept.size() != size:
+            self._kept = QPixmap(size)
+            self._kept.setDevicePixelRatio(ratio)
+            self._kept.fill(Qt.GlobalColor.transparent)  # without this it has no see-through
+            self._stale = QRegion(viewport.rect())
+        stale = self._stale.intersected(viewport.rect())
+        self._stale = QRegion()
+        if stale.isEmpty():
+            return
+        painter = QPainter(self._kept)
+        painter.setCompositionMode(QPainter.CompositionMode.CompositionMode_Source)
+        for rect in stale:
+            painter.fillRect(rect, Qt.GlobalColor.transparent)
+        painter.end()
+        self._keeping = True
+        try:
+            viewport.render(
+                self._kept, stale.boundingRect().topLeft(), stale, QWidget.RenderFlag(0)
+            )
+        finally:
+            self._keeping = False
+
+    def paintEvent(self, event) -> None:
+        if self.glass is None:
+            super().paintEvent(event)
+            return
+        if self.glow_frame() and self._kept is not None and not self._keeping:
+            painter = QPainter(self.viewport())
+            painter.drawPixmap(QPoint(0, 0), self._kept)
+            return
+        if not self._keeping:
+            self._stale = self._stale.united(event.region())
+        painter = QPainter(self.viewport())
+        for rect in event.region():
+            painter.fillRect(rect, self.glass)
+        painter.end()
+        super().paintEvent(event)
 
     def mousePressEvent(self, event) -> None:
         point = event.position().toPoint()
