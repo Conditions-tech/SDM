@@ -22,7 +22,7 @@ and its tests have actually run and passed.
 | M14 | Android version: a native Kotlin app (APK) | Done (2026-11-23; SDM for Android 1.0.0 released) |
 | M15 | Media on Android: converter (MP4, M4A, MP3) and video pages (yt-dlp, off by default) | Done (2026-11-23; released in Android 1.0.0) |
 | M17 | Android: music and video players | Done (2026-11-24; SDM for Android 1.1.0) |
-| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done; released in Android 1.2.0 (ADR-0027) |
+| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done; released in Android 1.2.0 (ADR-0027); lyrics and YouTube fixes prepared as 1.3.0 |
 
 ## M0: Environment inspection (done)
 
@@ -541,7 +541,7 @@ Facebook one; on a page with no video it ends with "Unsupported URL" (checked on
 Claude's sandbox couldn't reach facebook.com). Stories need a login, which SDM never uses
 (ADR-0020). SDM's reason now says to open the video on its own page and that stories and
 private posts need a login (`NO_VIDEO_TEXT`, `LOGIN_TEXT` in `sdm.media.ytdlp`); extension
-README updated. Not released yet.
+README updated. The owner tried it and approved it.
 
 ## 1.3.0: web media fixes (2026-11-22)
 
@@ -769,13 +769,13 @@ whole phone's media after Android's permission. Steps (each to be approved befor
   CHANGELOG, README; every check run again (engine and app tests, lint, debug build) and the
   phone checked. Not done: reordering songs inside a playlist.
 
-## Moving colours on Windows (built, waiting for the owner's try-out)
+## 1.5.0: moving colours on Windows (2026-12-23)
 
 The owner's request (2026-12-23): the Android app's drifting colours in the Windows app. The
 owner approved a preview, then it was built (ADR-0030): `ui/glow.py`, see-through panels in
 `ui/theme.py`, a kept picture of the rows in `DownloadTable`, and Settings > General > Moving
 colours. The Windows app has no music player, so there is no beat to follow. Processor use
-before and after: docs/research/window-glow-cpu.md. Not released yet.
+before and after: docs/research/window-glow-cpu.md. The owner tried it and approved it.
 
 ## M18: English subtitles on Android (in progress)
 
@@ -823,3 +823,13 @@ phone) to later and asked for the three steps below first (ADR-0026).
   (file tag, LRCLIB.net, .lrc, Whisper in the song's language), permanent delete for songs,
   videos and downloads, light and dark themes with a moving glow, a size/length/folder filter for Music and Videos, a calmer now-playing
   screen, "Joining video and sound…" at the end of video-page downloads, yt-dlp 2026.11.23.
+- Android 1.3.0 (prepared 2026-12-23 on `android/music-fixes`, not released yet), from the owner's
+  reports: the queue is remembered, a full-screen glow on the beat, and faster Whisper lyrics.
+  Found on the phone and by measuring:
+  - YouTube sends a stream asked for as a whole file at about 30 KB/s, but at full speed when asked
+    for as a byte range; some of its links answer 403 and a fresh one works.
+  - The small Whisper model writes one letter over and over for Bangla songs but hears the words when
+    told to listen for Hindi. The words still came out wrong, so Bangla songs got their own
+    540 MB model with word timing (ADR-0029).
+  - After a quick skip the player gave the new song's id with the old title, so lyrics were saved
+    for the wrong song.

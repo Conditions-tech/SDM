@@ -1,5 +1,7 @@
 package io.github.conditionstech.sdm.downloads
 
+import io.github.conditionstech.sdm.engine.DownloadException
+import kotlinx.coroutines.delay
 import io.github.conditionstech.sdm.engine.DownloadListener
 import io.github.conditionstech.sdm.engine.HttpDownloader
 import io.github.conditionstech.sdm.engine.PartialDownload
@@ -52,6 +54,7 @@ class Downloads(
     private val wantSubtitles: () -> Boolean = { false },
     /** Receives a saved video's address (Download/SDM) and its subtitles. */
     private val onSubtitles: (savedUri: String, cues: List<Captions.Cue>) -> Unit = { _, _ -> },
+    private val newLinkWaitMs: Long = 1_000,
 ) {
     private val lock = Any()
     private val jobs = HashMap<Long, Job>()
@@ -140,9 +143,12 @@ class Downloads(
     }
 
     /** Call with [lock] held. */
+    @OptIn(kotlinx.coroutines.DelicateCoroutinesApi::class, kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     private fun start(id: Long) {
         change(id, store = true) { it.copy(state = DownloadState.DOWNLOADING, error = null) }
-        val job = scope.launch { run(id) }
+        // ATOMIC: a download paused before its first moment still runs far enough to say "paused";
+        // otherwise it stayed "downloading" for ever.
+        val job = scope.launch(start = kotlinx.coroutines.CoroutineStart.ATOMIC) { run(id) }
         jobs[id] = job
         job.invokeOnCompletion {
             synchronized(lock) { jobs.remove(id) }
@@ -254,7 +260,24 @@ class Downloads(
      * A video page (M15b): yt-dlp lists the streams, SDM's own engine downloads them (network
      * policy, connections, resume), and Android joins or converts them into one file.
      */
+    /**
+     * Some of the links YouTube gives out are refused (403) from the start, and links expire. A
+     * fresh one from the page usually works, so SDM asks for that itself; streams already
+     * downloaded are kept.
+     */
     private suspend fun runVideo(id: Long, pageUrl: String, choice: VideoChoice, listener: DownloadListener): Finished {
+        var refused = 0
+        while (true) {
+            try {
+                return runVideoOnce(id, pageUrl, choice, listener)
+            } catch (e: DownloadException) {
+                if (e.status != 403 || ++refused > NEW_LINKS) throw e
+                delay(refused * newLinkWaitMs)
+            }
+        }
+    }
+
+    private suspend fun runVideoOnce(id: Long, pageUrl: String, choice: VideoChoice, listener: DownloadListener): Finished {
         val tools = videoTools ?: throw VideoPageException("Video pages are not available in this version.")
         downloader.checkDestination(pageUrl) // yt-dlp reads the page: the same rules apply to it
         val info = VideoPages.parse(tools.extract(pageUrl))
@@ -292,6 +315,7 @@ class Downloads(
                 resumeFrom = progress.partials[index],
                 keepPartial = true,
                 requestHeaders = stream.headers,
+                asRange = true,
             )
             progress.done[index] = result.file
             offset += result.size
@@ -378,6 +402,9 @@ class Downloads(
         return changed
     }
 }
+
+/** How many times a refused video link is swapped for a new one. */
+private const val NEW_LINKS = 4
 
 /** Limits screen updates to about four a second and works out the speed between them. */
 internal class ProgressThrottle(private val clock: () -> Long, private val everyMs: Long = 250) {

@@ -121,30 +121,105 @@ class LyricsTest {
         assertEquals("Right", lyrics.lines.single().text)
     }
 
+    /** Answers each search by its q; the searches run at the same time, in any order. */
+    private fun answers(vararg replies: Pair<String, String>) {
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest): MockResponse {
+                val query = request.url.queryParameter("q")
+                return MockResponse.Builder().code(200).body(replies.firstOrNull { it.first == query }?.second ?: "[]").build()
+            }
+        }
+    }
+
+    private fun song(name: String, artist: String, seconds: Int, text: String) =
+        """{"trackName":"$name","artistName":"$artist","duration":$seconds,"syncedLyrics":"[00:10.00]$text"}"""
+
     @Test
     fun aVideoTitleIsSearchedByItsPartsAndAnIntroIsAllowed() = runBlocking {
-        reply(200, "[]") // track_name search: the whole title matches nothing
-        reply(200, """[{"trackName":"Other song","duration":235,"syncedLyrics":"[00:01.00]No"},
-            {"trackName":"Rangeen","duration":221,"syncedLyrics":"[00:10.00]Yes"},{"trackName":"Rangeen","duration":300,"syncedLyrics":"[00:01.00]Too long"}]""")
+        answers("Rangeen Hasan Raheem" to "[${song("Other song", "Hasan Raheem", 235, "No")},${song("Rangeen", "Hasan Raheem, Umair", 221, "Yes")},${song("Rangeen", "Hasan Raheem", 300, "Too long")}]")
         val lyrics = lrclib().find("Rangeen _ Coke Studio Nu.WAV _ Hasan Raheem x Izzchughtai x Umair", "<unknown>", "SDM", 235_102)!!
-        assertEquals("/api/search?track_name=Rangeen%20_%20Coke%20Studio%20Nu.WAV%20_%20Hasan%20Raheem%20x%20Izzchughtai%20x%20Umair", server.takeRequest().target)
-        assertEquals("/api/search?q=Rangeen%20Hasan%20Raheem%20x%20Izzchughtai%20x%20Umair", server.takeRequest().target)
         assertEquals("Yes", lyrics.lines.single().text)
         assertEquals(listOf(9_500L), lyrics.shifted(-500).lines.map { it.timeMs })
     }
 
     @Test
+    fun aBanglaSongIsFoundInBengaliLettersAndNotMixedUpWithItsNamesakes() = runBlocking {
+        answers(
+            "Neela" to "[${song("Neela", "Someone Else", 304, "Wrong song")}]",
+            "Neela Miles" to "[${song("Neela", "Miles", 304, "Tomar chokhe")},${song("Neela", "Miles", 298, "তোমার চোখে")}]",
+        )
+        val lyrics = lrclib().find("Neela __ নীলা  __ Miles __ মাইলস  __ Lyrics Video", "Unknown artist", "SDM", 304_669)!!
+        assertEquals("তোমার চোখে", lyrics.lines.single().text)
+    }
+
+    @Test
+    fun aOneWordNameWithoutItsSingerIsNotGuessed() = runBlocking {
+        answers("Neela" to "[${song("Neela", "Someone Else", 200, "Wrong song")}]")
+        assertNull(lrclib().find("Neela _ Lyrics Video", "Unknown artist", "SDM", 200_000))
+    }
+
+    @Test
+    fun aSlowedVersionGetsTheWordsWithoutTheWrongTimes() = runBlocking {
+        answers("Nithua Pathare" to "[${song("Nithua Pathare", "Fazlur Rahman Babu", 232, "নিথুয়া পাথারে")}]")
+        val lyrics = lrclib().find("নিথুয়া পাথারে - Nithua Pathare _ Slowed & Reverb Lofi Mix _ Arif Creation", "Unknown artist", "SDM", 221_571)!!
+        assertEquals("নিথুয়া পাথারে", lyrics.lines.single().text)
+        assertEquals(false, lyrics.synced)
+    }
+
+    @Test
     fun lrclibNothingOrInstrumentalIsNull() = runBlocking {
-        reply(200, """{"instrumental":true,"plainLyrics":null,"syncedLyrics":null}""")
-        reply(200, "[]")
-        reply(200, "[]") // the free-text search
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) =
+                MockResponse.Builder().body(if ("/get" in request.target) """{"instrumental":true,"plainLyrics":null,"syncedLyrics":null}""" else "[]").build()
+        }
         assertNull(lrclib().find("Tune", "Band", "", 100_000))
+        server.dispatcher = object : mockwebserver3.Dispatcher() {
+            override fun dispatch(request: mockwebserver3.RecordedRequest) = MockResponse.Builder().code(500).body("oops").build()
+        }
         try {
-            reply(500, "oops")
             lrclib().find("Tune", "Unknown artist", "", 0)
             throw AssertionError("expected an error")
         } catch (e: SubtitleException) {
             assertTrue(e.message!!.contains("500"))
         }
+    }
+
+    @Test
+    fun rejectedLyricsStayAwayUntilSearchedAgain() {
+        val directory = java.nio.file.Files.createTempDirectory("lyrics").toFile()
+        try {
+            val store = LyricsStore(directory)
+            store.save("id:1", Lyrics.parse("[00:01.00]Wrong", "LRCLIB.net")!!)
+            assertEquals(false, store.isRejected("id:1"))
+            store.reject("id:1")
+            assertTrue(store.isRejected("id:1"))
+            assertNull(store.load("id:1"))
+            store.delete("id:1")
+            assertEquals(false, store.isRejected("id:1"))
+        } finally {
+            directory.deleteRecursively()
+        }
+    }
+
+    @Test
+    fun lyricsOfAnotherSongAreToldFromCorrectedOnes() {
+        val online = Lyrics.parse("[00:01.00]One\n[00:02.00]Two\n[00:03.00]Three")!!
+        assertTrue(Lyrics.parse("[00:01.50]One\n[00:02.50]Two, fixed\n[00:03.50]Three")!!.sharesWordsWith(online))
+        assertEquals(false, Lyrics.parse("[00:01.00]Other\n[00:02.00]Song\n[00:03.00]Three")!!.sharesWordsWith(online))
+    }
+
+    @Test
+    fun theSongsLanguageIsReadFromTheTitle() {
+        assertEquals(LyricLanguage.BANGLA, LyricLanguage.guess("Du Haatey _ দু হাতে"))
+        assertEquals(LyricLanguage.HINDI, LyricLanguage.guess("तुम ही हो"))
+        assertEquals(LyricLanguage.AUTO, LyricLanguage.guess("Alfaaz - Hamza Malik"))
+    }
+
+    @Test
+    fun theQueueSurvivesBeingSavedAsText() {
+        val songs = listOf(QueuedSong("7", "content://media/7", "নীলা \"live\"", "Miles", "SDM", 304_669))
+        assertEquals(songs, SavedQueue.fromJson(SavedQueue.toJson(songs)))
+        assertEquals(emptyList<QueuedSong>(), SavedQueue.fromJson(null))
+        assertEquals(emptyList<QueuedSong>(), SavedQueue.fromJson("{broken"))
     }
 }

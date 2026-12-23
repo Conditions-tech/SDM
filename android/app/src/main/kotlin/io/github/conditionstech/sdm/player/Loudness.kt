@@ -10,7 +10,8 @@ import java.nio.ByteOrder
 import kotlin.math.sqrt
 
 /**
- * How loud a song is every 50 ms, from 0 to 1, so the glow can pulse with the beat. Worked out
+ * How strongly a song hits every 50 ms, from 0 to 1, so the glow can pulse with the beat: mostly
+ * the bass (drums), and each hit counts more than a steadily loud sound. Worked out
  * once per song by decoding it on the phone (Android's own decoder): no microphone and no
  * "record audio" permission, nothing leaves the phone. Songs longer than 15 minutes are skipped.
  */
@@ -40,6 +41,18 @@ object Loudness {
         return FloatArray(raw.size) { ((raw[it] - floor) / (peak - floor)).coerceIn(0f, 1f) }
     }
 
+    /** Pure maths, tested on the PC: [levels] (0..1) → hits: how far each step rises above the 0.4 s before it. */
+    fun beats(levels: FloatArray): FloatArray {
+        val rises = FloatArray(levels.size) { i ->
+            val from = maxOf(0, i - 8)
+            var sum = 0f
+            for (j in from until i) sum += levels[j]
+            if (i == from) 0f else (levels[i] - sum / (i - from)).coerceAtLeast(0f)
+        }
+        val hits = normalise(rises)
+        return FloatArray(levels.size) { 0.25f * levels[it] + 0.75f * hits[it] }
+    }
+
     private fun measure(context: Context, uri: Uri): FloatArray? {
         val extractor = MediaExtractor()
         var decoder: MediaCodec? = null
@@ -60,6 +73,17 @@ object Loudness {
             var floats = false
             var sum = 0.0
             var count = 0
+            var bass = DoubleArray(channels)
+            var keep = bassFilter(rate)
+
+            fun add(v: Double, perStep: Int) {
+                val channel = count % channels
+                bass[channel] += keep * (v - bass[channel]) // a simple low-pass: drums and bass
+                val heard = bass[channel] + 0.15 * v // some of the rest, for songs without bass
+                sum += heard * heard
+                if (++count >= perStep) { levels += sqrt(sum / count).toFloat(); sum = 0.0; count = 0 }
+            }
+
             val info = MediaCodec.BufferInfo()
             var inputDone = false
             while (true) {
@@ -81,6 +105,10 @@ object Loudness {
                     val out = decoder.outputFormat
                     rate = out.getInteger(MediaFormat.KEY_SAMPLE_RATE)
                     channels = out.getInteger(MediaFormat.KEY_CHANNEL_COUNT)
+                    bass = DoubleArray(channels)
+                    keep = bassFilter(rate)
+                    sum = 0.0
+                    count = 0
                     floats = out.containsKey(MediaFormat.KEY_PCM_ENCODING) && out.getInteger(MediaFormat.KEY_PCM_ENCODING) == AudioFormat.ENCODING_PCM_FLOAT
                 } else if (outIndex >= 0) {
                     val data = decoder.getOutputBuffer(outIndex)!!.order(ByteOrder.nativeOrder())
@@ -89,26 +117,25 @@ object Loudness {
                     if (floats) {
                         val samples = data.asFloatBuffer()
                         while (samples.hasRemaining()) {
-                            val v = samples.get().toDouble()
-                            sum += v * v
-                            if (++count >= perStep) { levels += sqrt(sum / count).toFloat(); sum = 0.0; count = 0 }
+                            add(samples.get().toDouble(), perStep)
                         }
                     } else {
                         val samples = data.asShortBuffer()
                         while (samples.hasRemaining()) {
-                            val v = samples.get() / 32768.0
-                            sum += v * v
-                            if (++count >= perStep) { levels += sqrt(sum / count).toFloat(); sum = 0.0; count = 0 }
+                            add(samples.get() / 32768.0, perStep)
                         }
                     }
                     decoder.releaseOutputBuffer(outIndex, false)
                     if (info.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM != 0) break
                 }
             }
-            return normalise(levels.toFloatArray())
+            return beats(normalise(levels.toFloatArray()))
         } finally {
             decoder?.let { runCatching { it.stop() }; it.release() }
             extractor.release()
         }
     }
+
+    /** How fast the low-pass follows the sound: keeps about 150 Hz and below. */
+    private fun bassFilter(rate: Int): Double = 1 - kotlin.math.exp(-2 * Math.PI * 150 / rate)
 }

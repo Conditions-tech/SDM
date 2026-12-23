@@ -16,8 +16,8 @@ android {
         minSdk = 29 // Android 10: Download/SDM through MediaStore without a storage permission.
         targetSdk = 37
         // The Android app has its own versions, released with tags like android-v1.0.0 (M14f).
-        versionCode = 3
-        versionName = "1.2.0"
+        versionCode = 4
+        versionName = "1.3.0"
         // Tests that need a phone (the real media converter): gradlew connectedDebugAndroidTest
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         // Chaquopy's Python 3.12+ exists for 64-bit phones only (ADR-0024).
@@ -84,7 +84,7 @@ chaquopy {
         // (uv python install 3.13); otherwise Chaquopy looks for `py -3.13`.
         System.getenv("SDM_BUILD_PYTHON")?.let { buildPython(it) }
         pip {
-            install("yt-dlp==2026.11.23") // pinned: an update is a new SDM release
+            install("yt-dlp==2026.12.12") // pinned: an update is a new SDM release
             install("lameenc==1.7.0")
         }
     }

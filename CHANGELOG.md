@@ -6,9 +6,11 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-23
+
 ### Added
 
-- **Moving colours (Windows):** large soft clouds of colour drift slowly behind the main
+- **Moving colours:** large soft clouds of colour drift slowly behind the main
   window, under see-through panels, in the light and dark looks, like SDM for Android. They
   pause while the window is minimised, hidden or not in use. Settings > General > Moving
   colours: Same as Windows (they stand still if Windows' animations are off), On, or Off.
@@ -19,6 +21,40 @@ while SDM is in 0.x.
   times: showing one download took 33 % of a processor core, and now 3 % (13 % with the
   moving colours).
 - Status colours and quiet grey text have more contrast.
+
+## [android-1.3.0] - 2026-12-23
+
+SDM for Android 1.3.0 (lyrics in your letters, YouTube downloads fixed).
+
+- Music remembers the last queue, song and place after SDM is closed, and keeps Repeat and Shuffle.
+- Lyrics: songs saved from video pages are found much more often (titles with "__", both
+  Bangla and English names, "slowed" versions), in Bengali letters when LRCLIB.net has them.
+  A song that only shares its name with another no longer gets that song's lyrics.
+- Lyrics come sooner: searches run at once, the next song's are looked up while Lyrics is open,
+  and Whisper's lines appear as they are heard. "Wrong?" drops lyrics that don't fit.
+- Whisper lyrics: choose the song's language (guessed from the title). Nonsense lines (wrong
+  letters, one sound repeated) are dropped, and when the song can't be understood, SDM says so instead of showing wrong words.
+- Whisper is faster: fewer threads that no longer wait for the phone's slow cores (a test minute with Fast:
+  12 s instead of 21 s), no retries on singing it can't understand, and it gives up after a minute
+  and a half of nonsense.
+- Bangla songs have their own speech model (Bengali.AI's Whisper medium, 540 MB, downloaded only
+  when asked), which gets far more words right. SDM cuts the song at quiet moments and
+  times each word to build the lines (ADR-0029). Fast and Better still write Bangla without
+  it, by listening for Hindi and writing Bengali letters, with many wrong words.
+- Skipping songs quickly no longer saves one song's lyrics for the next. Lyrics already saved from
+  LRCLIB are checked once more, and replaced when they belong to another song.
+- Lyrics in Urdu, Punjabi and every other script are shown in English letters, as Hindi already
+  was. Bangla stays in Bengali letters. The next song's lyrics open at their first line.
+- Video pages: YouTube downloads no longer crawl at about 30 KB/s (streams are asked for as a byte
+  range), and a link YouTube refuses (403) is swapped for a fresh one. yt-dlp 2026.12.12.
+- A video link in Add URL offers "Turn on video pages" right there, and a pasted one starts on 720p.
+- The third-party notices now include whisper.cpp's licence (MIT).
+- The download notification says "Making the MP3…" or "Joining video and sound…" instead of stopping at the last megabyte.
+- Writing lyrics no longer says "Downloading the Whisper model" when the model is already there.
+- Pausing a download the moment it starts no longer leaves it stuck on "downloading".
+- The music notification shows the song's cover (or a tile in the glow's colours), so it isn't plain white.
+- The glow is now big clouds of colour that fill the whole screen and blend, brighter and
+  quicker on the beat, with see-through cards and bars over them.
 
 ## [android-1.2.0] - 2026-12-04
 

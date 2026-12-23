@@ -205,23 +205,32 @@ class AndroidSpeechEngine(context: Context) : SpeechEngine {
     private val appContext = context.applicationContext
     private val audio = SpeechAudio(appContext)
     private var loaded: Pair<String, Long>? = null
-    private val threads = (Runtime.getRuntime().availableProcessors() - 2).coerceIn(2, 6)
+    // whisper.cpp's threads wait for each other by spinning, so more than there are free fast cores
+    // slows all of them (a minute of song on 8 cores: 6 threads 21 s, 3 threads 12 s, 2026-12-23).
+    // Don't tie them to the fast cores: Android switches some off, and the job then hung for ever.
+    private val threads = (Runtime.getRuntime().availableProcessors() / 2 - 1).coerceIn(2, 4)
 
     override fun durationMs(uri: String): Long = audio.durationMs(Uri.parse(uri))
 
     override fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit) =
         SpeechAudio(appContext, pieceSeconds).decode(Uri.parse(uri), isCancelled, onChunk)
 
-    override fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray? {
-        val handle = loaded?.takeIf { it.first == model.path }?.second ?: run {
+    override fun detect(model: java.io.File, samples: FloatArray): String = WhisperNative.detect(handle(model), samples, threads)
+
+    override fun words(model: java.io.File, samples: FloatArray, language: String, listener: WhisperListener): ByteArray? =
+        WhisperNative.words(handle(model, wordTimes = true), samples, threads, language, listener)
+
+    override fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray? =
+        WhisperNative.transcribe(handle(model), samples, threads, translate, language, if (translate) 0 else LYRIC_LINE_CHARS, listener)
+
+    private fun handle(model: java.io.File, wordTimes: Boolean = false): Long =
+        loaded?.takeIf { it.first == model.path }?.second ?: run {
             release()
-            WhisperNative.load(model.path).also {
+            WhisperNative.load(model.path, wordTimes).also {
                 if (it == 0L) throw SubtitleException("SDM could not read the Whisper model. Delete it in Settings and try again.")
                 loaded = model.path to it
             }
         }
-        return WhisperNative.transcribe(handle, samples, threads, translate, if (translate) 0 else LYRIC_LINE_CHARS, listener)
-    }
 
     override fun release() {
         loaded?.let { WhisperNative.free(it.second) }

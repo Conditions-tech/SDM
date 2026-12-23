@@ -41,11 +41,11 @@ class WhisperDeviceTest {
         val model = File(files, "ggml-base-q5_1.bin")
         val audio = File(files, "jfk.wav")
         assumeTrue("push the model and jfk.wav first", model.isFile && audio.isFile)
-        val handle = WhisperNative.load(model.path)
+        val handle = WhisperNative.load(model.path, false)
         assertTrue(handle != 0L)
         try {
             val listener = Listener()
-            val result = WhisperText.parse(WhisperNative.transcribe(handle, wav(audio), 4, true, 0, listener)!!, offsetMs = 1_000)
+            val result = WhisperText.parse(WhisperNative.transcribe(handle, wav(audio), 4, true, "auto", 0, listener)!!, offsetMs = 1_000)
             assertEquals("en", result.language)
             val text = result.cues.joinToString(" ") { it.text }.lowercase()
             assertTrue(text, "ask not what your country can do for you" in text)
@@ -60,9 +60,9 @@ class WhisperDeviceTest {
         val model = File(files, "ggml-base-q5_1.bin")
         val audio = File(files, "jfk.wav")
         assumeTrue(model.isFile && audio.isFile)
-        val handle = WhisperNative.load(model.path)
+        val handle = WhisperNative.load(model.path, false)
         try {
-            assertNull(WhisperNative.transcribe(handle, wav(audio), 4, true, 0, Listener(cancel = true)))
+            assertNull(WhisperNative.transcribe(handle, wav(audio), 4, true, "auto", 0, Listener(cancel = true)))
         } finally {
             WhisperNative.free(handle)
         }
@@ -71,7 +71,7 @@ class WhisperDeviceTest {
     @Test
     fun aFileThatIsNotAModelIsRefused() {
         val fake = File(files, "not-a-model.bin").apply { writeText("hello") }
-        assertEquals(0L, WhisperNative.load(fake.path))
+        assertEquals(0L, WhisperNative.load(fake.path, false))
         fake.delete()
     }
 
@@ -112,9 +112,9 @@ class WhisperDeviceTest {
         assumeTrue(model.isFile && wav.isFile)
         val chunks = mutableListOf<FloatArray>()
         SpeechAudio(InstrumentationRegistry.getInstrumentation().targetContext).decode(android.net.Uri.fromFile(wav), { false }) { s, _ -> chunks += s }
-        val handle = WhisperNative.load(model.path)
+        val handle = WhisperNative.load(model.path, false)
         try {
-            val text = WhisperText.parse(WhisperNative.transcribe(handle, chunks.single(), 4, true, 0, Listener())!!).cues.joinToString(" ") { it.text }
+            val text = WhisperText.parse(WhisperNative.transcribe(handle, chunks.single(), 4, true, "auto", 0, Listener())!!).cues.joinToString(" ") { it.text }
             assertTrue(text, "your country" in text.lowercase())
         } finally {
             WhisperNative.free(handle)

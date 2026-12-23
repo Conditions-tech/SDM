@@ -37,8 +37,14 @@ interface SpeechEngine {
     /** Hands over the sound in pieces (16 kHz mono) with where each starts. */
     fun decode(uri: String, pieceSeconds: Int, isCancelled: () -> Boolean, onChunk: (FloatArray, Long) -> Unit)
 
-    /** One piece to text, or null if cancelled. Returns WhisperText's input. */
-    fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, listener: WhisperListener): ByteArray?
+    /** One piece to text, or null if cancelled; [language] is a code ("bn") or "auto". Returns WhisperText's input. */
+    fun transcribe(model: java.io.File, samples: FloatArray, translate: Boolean, language: String, listener: WhisperListener): ByteArray?
+
+    /** At most 30 s of singing as [SungWords.parse]'s input, or null if cancelled; for models with [WhisperModel.onlyFor]. */
+    fun words(model: java.io.File, samples: FloatArray, language: String, listener: WhisperListener): ByteArray? = null
+
+    /** The language sung ("bn"), or "" if unknown. */
+    fun detect(model: java.io.File, samples: FloatArray): String = ""
 
     fun release() {}
 }
@@ -63,11 +69,13 @@ class SubtitleMaker(
     private var worker: Job? = null
 
     /** Starts unless a job is already running; false if one is. */
-    fun start(uri: String, key: String, title: String, model: WhisperModel, forLyrics: Boolean = false): Boolean {
+    fun start(uri: String, key: String, title: String, model: WhisperModel, forLyrics: Boolean = false, language: String = "auto"): Boolean {
         if (state.value?.running == true) return false
         cancelled = false
-        state.value = SubtitleJob(key, title, model, SubtitleJob.Phase.DOWNLOADING_MODEL, forLyrics = forLyrics)
-        worker = scope.launch(Dispatchers.Default) { run(uri, key, model, forLyrics) }
+        // A model is downloaded once; saying "downloading" for later songs looked like it was fetched each time.
+        val first = if (models.has(model)) SubtitleJob.Phase.LISTENING else SubtitleJob.Phase.DOWNLOADING_MODEL
+        state.value = SubtitleJob(key, title, model, first, forLyrics = forLyrics)
+        worker = scope.launch(Dispatchers.Default) { run(uri, key, model, forLyrics, language) }
         return true
     }
 
@@ -85,7 +93,7 @@ class SubtitleMaker(
         state.value = state.value?.let(change)
     }
 
-    private suspend fun run(uri: String, key: String, model: WhisperModel, forLyrics: Boolean) {
+    private suspend fun run(uri: String, key: String, model: WhisperModel, forLyrics: Boolean, language: String) {
         try {
             if (!models.has(model)) {
                 models.install(model) { received, total ->
@@ -96,9 +104,35 @@ class SubtitleMaker(
             update { it.copy(phase = SubtitleJob.Phase.LISTENING, progress = 0f) }
             val duration = engine.durationMs(uri).coerceAtLeast(1)
             val cues = mutableListOf<Captions.Cue>()
+            var nonsense = 0
+            var hopeless = false
+            var singing = model.onlyFor?.let(SungIn::itself) ?: SungIn.of(language)
+            fun sensible(heard: List<Captions.Cue>) =
+                if (forLyrics) heard.filter { LyricSense.makesSense(it.text, singing.listenFor) }.map { it.copy(text = singing.write(it.text)) } else heard
             // 5-minute pieces: Whisper always works on 30 s windows, so shorter pieces cost more in all, and
             // each piece may pick a different script for the same language (measured on a song, 2026-12-04).
             engine.decode(uri, 300, { cancelled }) { samples, startMs ->
+                if (model.onlyFor != null) {
+                    val listener = object : WhisperListener {
+                        override fun onProgress(percent: Int) = Unit
+                        override fun isCancelled() = cancelled
+                    }
+                    for (part in SungWords.windows(samples)) {
+                        val partMs = startMs + part.first * 1000L / SpeechPcm.RATE
+                        val endMs = startMs + (part.last + 1) * 1000L / SpeechPcm.RATE
+                        val answer = engine.words(models.file(model), samples.copyOfRange(part.first, part.last + 1), model.onlyFor, listener)
+                            ?: throw CancellationException("stopped")
+                        val heard = SungWords.lines(SungWords.parse(answer, partMs), endMs)
+                        val kept = sensible(heard)
+                        nonsense += heard.size - kept.size
+                        cues += kept
+                        if (cues.isEmpty() && nonsense >= 2 && endMs >= GIVE_UP_MS) break
+                        val saved = kept.isNotEmpty() && Lyrics.fromCues(cues, WHISPER)?.also { lyrics?.save(key, it) } != null
+                        update { it.copy(progress = (endMs.toFloat() / duration).coerceIn(0f, 0.99f), language = model.onlyFor, savedPieces = it.savedPieces + if (saved) 1 else 0) }
+                    }
+                    return@decode
+                }
+                if (forLyrics && language == "auto" && startMs == 0L) singing = SungIn.of(engine.detect(models.file(model), samples))
                 val pieceMs = samples.size * 1000L / SpeechPcm.RATE
                 val listener = object : WhisperListener {
                     override fun onProgress(percent: Int) {
@@ -106,12 +140,33 @@ class SubtitleMaker(
                         update { it.copy(progress = (done.toFloat() / duration).coerceIn(0f, 0.99f)) }
                     }
 
-                    override fun isCancelled() = cancelled
+                    override fun isCancelled() = cancelled || hopeless
+
+                    private val early = mutableListOf<Captions.Cue>()
+                    private var earlyNonsense = 0
+
+                    override fun onText(lines: ByteArray) { // lyrics appear as they are heard
+                        if (!forLyrics) return
+                        val heard = WhisperText.parse(lines, offsetMs = startMs).cues
+                        val kept = sensible(heard)
+                        early += kept
+                        earlyNonsense += heard.size - kept.size
+                        // A minute and a half of mostly nonsense: the rest won't be better, so don't make people wait.
+                        if (cues.isEmpty() && earlyNonsense >= 2 && earlyNonsense > early.size && heard.any { it.endMs >= GIVE_UP_MS }) hopeless = true
+                        Lyrics.fromCues(cues + early, WHISPER)?.let { lyrics?.save(key, it) } ?: return
+                        update { it.copy(savedPieces = it.savedPieces + 1) }
+                    }
                 }
-                val answer = engine.transcribe(models.file(model), samples, !forLyrics, listener)
-                    ?: throw CancellationException("stopped")
+                val answer = engine.transcribe(models.file(model), samples, !forLyrics, if (forLyrics) singing.listenFor else language, listener)
+                if (hopeless) {
+                    lyrics?.delete(key)
+                    throw SubtitleException(notUnderstood(model, singing))
+                }
+                answer ?: throw CancellationException("stopped")
                 val heard = WhisperText.parse(answer, offsetMs = startMs)
-                cues += heard.cues
+                val kept = sensible(heard.cues)
+                nonsense += heard.cues.size - kept.size
+                cues += kept
                 val saved = if (forLyrics) {
                     Lyrics.fromCues(cues, WHISPER)?.also { lyrics?.save(key, it) } != null
                 } else {
@@ -120,6 +175,10 @@ class SubtitleMaker(
                 update { job ->
                     job.copy(language = job.language.ifEmpty { heard.language }, savedPieces = job.savedPieces + if (saved) 1 else 0)
                 }
+            }
+            if (forLyrics && nonsense > cues.size) { // mostly nonsense: the few other lines aren't to be trusted either
+                lyrics?.delete(key)
+                throw SubtitleException(notUnderstood(model, singing))
             }
             update {
                 if (cues.isEmpty()) {
@@ -142,5 +201,16 @@ class SubtitleMaker(
     }
 }
 
+private const val GIVE_UP_MS = 89_000L
+private fun notUnderstood(model: WhisperModel, singing: SungIn) = "Whisper couldn't make out the words of this song. " +
+    when {
+        singing.isBangla && model.onlyFor == null -> "Try again with the Bangla model: choose \u09AC\u09BE\u0982\u09B2\u09BE, then Bangla."
+        model == WhisperModel.BASE -> "Try again with Better: it understands far more."
+        else -> "A .lrc file from the internet works best here."
+    }
+
 /** Shown under lyrics Whisper wrote. */
-const val WHISPER = "Whisper (on this phone)"
+const val WHISPER = "Whisper on this phone"
+
+/** The same from SDM 1.2.0, whose LRCLIB search missed many songs: those are looked up once more. */
+const val OLD_WHISPER = "Whisper (on this phone)"

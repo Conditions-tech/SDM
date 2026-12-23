@@ -134,13 +134,17 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
         return
     }
     fun comingNext() = scope.launch { snackbar.showSnackbar("The video player comes in the next step (M17c).") }
+    Surface(Modifier.fillMaxSize(), color = SdmColors.Background) {} // under the glow, which fills the whole screen
+    io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxSize(), beat = io.github.conditionstech.sdm.player.rememberBeat(app.musicPlayer))
     Scaffold(
+        containerColor = Color.Transparent,
+        contentColor = SdmColors.Text,
         contentWindowInsets = WindowInsets(0),
         snackbarHost = { SnackbarHost(snackbar) },
         bottomBar = {
             Column {
             MiniPlayer(app.musicPlayer) { showPlayer = true }
-            NavigationBar(containerColor = SdmColors.Surface) {
+            NavigationBar(containerColor = SdmColors.Background.copy(alpha = 0.35f)) {
                 listOf(
                     Triple("Downloads", R.drawable.ic_tab_downloads, 0),
                     Triple("Music", R.drawable.ic_tab_music, 1),
@@ -158,7 +162,6 @@ fun SdmTabs(app: SdmApplication, shared: SharedLink?, onSharedHandled: () -> Uni
         },
     ) { padding ->
         Box(Modifier.padding(padding)) {
-            io.github.conditionstech.sdm.ui.MovingGlow(Modifier.fillMaxWidth().height(340.dp), beat = io.github.conditionstech.sdm.player.rememberBeat(app.musicPlayer))
             when (tab) {
                 0 -> HomeScreen(app.downloads, app.conversions, app.preferences, app.library, shared, onSharedHandled)
                 1 -> TabPage("Music") { MusicScreen(app.library, app.playlists, filter = app.preferences.mediaFilter) { songs, song -> app.musicPlayer.play(songs, song) } }
@@ -230,7 +233,6 @@ fun HomeScreen(
     var prefill by remember { mutableStateOf("") }
     var prefillError by remember { mutableStateOf<String?>(null) }
     var prefillChoice by remember { mutableStateOf<VideoChoice?>(null) }
-    var prefillHint by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(shared) {
         if (shared != null) {
             prefill = shared.url.orEmpty()
@@ -238,11 +240,6 @@ fun HomeScreen(
             // M15c: a shared video page starts on 720p, or says how to get videos.
             val videoPage = shared.url != null && SharedLinks.looksLikeVideoPage(shared.url)
             prefillChoice = if (videoPage && preferences.videoPagesEnabled) VideoChoice.P720 else null
-            prefillHint = if (videoPage && !preferences.videoPagesEnabled) {
-                "This looks like a video page. To save the video, turn on video pages in Settings."
-            } else {
-                null
-            }
             adding = true
             onSharedHandled()
         }
@@ -268,7 +265,6 @@ fun HomeScreen(
                 prefill = ""
                 prefillError = null
                 prefillChoice = null
-                prefillHint = null
                 adding = true
             }) { Text("Add URL") }
         },
@@ -300,7 +296,7 @@ fun HomeScreen(
             initialUrl = prefill,
             initialError = prefillError,
             initialChoice = prefillChoice,
-            hint = prefillHint,
+            onVideoPages = { preferences.setVideoPages(true) },
             videoPages = preferences.videoPagesEnabled,
             onDismiss = { adding = false },
             onAdd = { url, choice ->
@@ -338,7 +334,7 @@ private fun AddUrlDialog(
     initialUrl: String,
     initialError: String?,
     initialChoice: VideoChoice?,
-    hint: String?,
+    onVideoPages: () -> Unit,
     videoPages: Boolean,
     onDismiss: () -> Unit,
     onAdd: (String, VideoChoice?) -> Unit,
@@ -349,6 +345,11 @@ private fun AddUrlDialog(
     var url by remember { mutableStateOf(initialUrl) }
     var error by remember { mutableStateOf(initialError) }
     var choice by remember { mutableStateOf(initialChoice) } // null: the file itself
+    var notice by remember { mutableStateOf(false) }
+    val videoLink = remember(url) { SharedLinks.looksLikeVideoPage(url.trim()) }
+    if (notice) {
+        VideoPagesNotice(onDismiss = { notice = false }) { onVideoPages(); choice = VideoChoice.P720; notice = false }
+    }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Add URL") },
@@ -367,14 +368,17 @@ private fun AddUrlDialog(
                     TextButton(onClick = {
                         url = clipboard.getText()?.text?.trim().orEmpty()
                         error = null
+                        if (videoPages && choice == null && SharedLinks.looksLikeVideoPage(url)) choice = VideoChoice.P720
                     }) { Text("Paste") }
                 },
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
                 singleLine = true,
                 modifier = Modifier.fillMaxWidth(),
             )
-            hint?.let {
-                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            if (videoLink && !videoPages) { // off until turned on, also after a reinstall
+                Text("This looks like a video page. SDM can save the video or its sound once video pages are on.",
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                TextButton(onClick = { notice = true }) { Text("Turn on video pages") }
             }
             if (videoPages) {
                 // Download as (M15b): the file at this address, or a video page read by yt-dlp.
@@ -405,7 +409,7 @@ private fun AddUrlDialog(
 private fun DownloadRow(item: DownloadItem, downloads: Downloads, onConvert: () -> Unit) {
     val app = LocalContext.current.applicationContext as SdmApplication
     val deleteFile = io.github.conditionstech.sdm.library.rememberMediaDeleter { downloads.remove(item.id); app.library.refresh() }
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Raised, contentColor = SdmColors.Text)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Glass, contentColor = SdmColors.Text)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
                 item.savedName ?: item.fileName ?: item.url,
@@ -525,7 +529,7 @@ private fun ConvertDialog(item: DownloadItem, onDismiss: () -> Unit, onChoose: (
 
 @Composable
 private fun ConversionRow(conversion: Conversion, conversions: Conversions) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Raised, contentColor = SdmColors.Text)) {
+    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = SdmColors.Glass, contentColor = SdmColors.Text)) {
         Column(Modifier.padding(start = 16.dp, end = 8.dp, top = 12.dp, bottom = 4.dp)) {
             Text(
                 conversion.savedName ?: conversion.targetName,
@@ -607,26 +611,27 @@ private fun SettingsDialog(preferences: Preferences, library: MediaStoreLibrary,
         confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } },
     )
     if (notice) {
-        AlertDialog(
-            onDismissRequest = { notice = false },
-            title = { Text("Before you turn this on") },
-            text = {
-                Text(
-                    "Video pages are read with yt-dlp, built into SDM. You are responsible for following each " +
-                        "site's terms and for having the right to download what you save.\n\n" +
-                        "SDM never uses your accounts, cookies or logins, and can't download DRM-protected " +
-                        "videos or anything behind a paywall.",
-                )
-            },
-            confirmButton = {
-                TextButton(onClick = {
-                    preferences.setVideoPages(true)
-                    notice = false
-                }) { Text("I understand, turn on") }
-            },
-            dismissButton = { TextButton(onClick = { notice = false }) { Text("Cancel") } },
-        )
+        VideoPagesNotice(onDismiss = { notice = false }) { preferences.setVideoPages(true); notice = false }
     }
+}
+
+/** What to know before turning video pages on (M15b): from Settings, or from a video link in Add URL. */
+@Composable
+private fun VideoPagesNotice(onDismiss: () -> Unit, onAccept: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Before you turn this on") },
+        text = {
+            Text(
+                "Video pages are read with yt-dlp, built into SDM. You are responsible for following each " +
+                    "site's terms and for having the right to download what you save.\n\n" +
+                    "SDM never uses your accounts, cookies or logins, and can't download DRM-protected " +
+                    "videos or anything behind a paywall.",
+            )
+        },
+        confirmButton = { TextButton(onClick = onAccept) { Text("I understand, turn on") } },
+        dismissButton = { TextButton(onClick = onDismiss) { Text("Cancel") } },
+    )
 }
 
 @Composable

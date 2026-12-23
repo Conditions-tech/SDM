@@ -221,7 +221,7 @@ fun MakeSubtitlesDialog(subtitles: SubtitleActions, onDismiss: () -> Unit) {
     val job by subtitles.makeJob.collectAsState()
     val mine = job?.takeIf { it.key == subtitles.key }
     val busyElsewhere = job?.running == true && mine == null
-    var model by remember { mutableStateOf(WhisperModel.ALL.firstOrNull(subtitles.hasModel) ?: WhisperModel.BASE) }
+    var model by remember { mutableStateOf(WhisperModel.GENERAL.firstOrNull(subtitles.hasModel) ?: WhisperModel.BASE) }
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text("Make English subtitles") },
@@ -255,7 +255,7 @@ fun MakeSubtitlesDialog(subtitles: SubtitleActions, onDismiss: () -> Unit) {
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Spacer(Modifier.height(12.dp))
-                        WhisperModel.ALL.forEach { option ->
+                        WhisperModel.GENERAL.forEach { option ->
                             Row(
                                 Modifier.fillMaxWidth().clickable { model = option }.padding(vertical = 6.dp),
                                 verticalAlignment = Alignment.CenterVertically,

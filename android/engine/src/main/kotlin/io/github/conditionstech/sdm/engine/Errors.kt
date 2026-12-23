@@ -11,10 +11,12 @@ class BlockedDestinationException(message: String) : SdmException(message)
 
 /**
  * A download failed. [retryable] says whether trying again might help (a timeout might, a 404
- * won't); [retryAfterSeconds] is the delay the server asked for, if any.
+ * won't); [retryAfterSeconds] is the delay the server asked for, if any; [status] is the server's
+ * answer when that was the reason.
  */
 class DownloadException(
     message: String,
     val retryable: Boolean = false,
     val retryAfterSeconds: Double? = null,
+    val status: Int? = null,
 ) : SdmException(message)

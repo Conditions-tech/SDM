@@ -231,6 +231,14 @@ class DownloadsTest {
     }
 
     @Test
+    fun aDownloadPausedTheMomentItStartsIsPaused() {
+        slow = true
+        val list = downloads(maxRunning = 50)
+        val ids = (1..50).map { n -> list.add(url("/p$n.bin")).also(list::pause) }
+        for (id in ids) list.waitFor(id) { it.state == DownloadState.PAUSED }
+    }
+
+    @Test
     fun aWaitingDownloadCanBeCancelled() {
         slow = true
         val list = downloads(maxRunning = 1)

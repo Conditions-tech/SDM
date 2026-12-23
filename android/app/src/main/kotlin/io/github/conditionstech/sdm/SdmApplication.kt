@@ -77,6 +77,8 @@ class SdmApplication : Application() {
         // Python (yt-dlp, LAME) starts once, with the app (ADR-0024).
         if (!Python.isStarted()) Python.start(AndroidPlatform(this))
         Notifications.createChannels(this)
+        val latin by lazy { android.icu.text.Transliterator.getInstance("Any-Latin; Latin-ASCII") }
+        io.github.conditionstech.sdm.player.Romanize.others = { latin.transliterate(it) }
         preferences = Preferences(this)
         library = MediaStoreLibrary(this, CoroutineScope(SupervisorJob() + Dispatchers.Default))
         musicPlayer = MusicPlayer(this)

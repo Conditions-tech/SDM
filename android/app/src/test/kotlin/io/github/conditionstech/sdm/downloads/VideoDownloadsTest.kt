@@ -58,6 +58,7 @@ class VideoDownloadsTest {
         server.dispatcher = object : Dispatcher() {
             override fun dispatch(request: RecordedRequest): MockResponse {
                 requests.add(request)
+                if (request.url.encodedPath == "/stream/audio" && refusals.getAndDecrement() > 0) return MockResponse.Builder().code(403).build()
                 val data = when (request.url.encodedPath) {
                     "/stream/video" -> video
                     "/stream/audio" -> audio
@@ -87,6 +88,7 @@ class VideoDownloadsTest {
         server.close()
     }
 
+    private val refusals = java.util.concurrent.atomic.AtomicInteger(0)
     private val base get() = "http://127.0.0.1:${server.port}"
 
     /** Pretend yt-dlp and Android: lists two streams; joining = video bytes then audio bytes. */
@@ -119,7 +121,7 @@ class VideoDownloadsTest {
     private fun downloads(policy: NetworkPolicy = NetworkPolicy(allowLoopback = true), subtitles: Boolean = false) = Downloads(
         store, FolderPublisher(saved), work,
         HttpDownloader(policy, DownloadSettings(backoffBaseMs = 10, chunkSize = 8 * 1024)),
-        scope, videoTools = tools,
+        scope, videoTools = tools, newLinkWaitMs = 10,
         wantSubtitles = { subtitles },
         onSubtitles = { uri, cues -> savedSubtitles.add(uri to cues) },
     )
@@ -152,6 +154,27 @@ class VideoDownloadsTest {
         val streamRequests = requests.filter { it.url.encodedPath.startsWith("/stream/") }
         assertTrue(streamRequests.all { it.headers["User-Agent"] == "PageUA/1" && it.headers["Cookie"] == null })
         assertEquals(VideoChoice.P720, store.rows[id]!!.videoChoice)
+    }
+
+    @Test
+    fun aRefusedLinkIsSwappedForAFreshOneFromThePage() {
+        refusals.set(2)
+        val list = downloads()
+        val id = list.add("$base/watch?v=1", VideoChoice.P720)
+        val done = list.waitFor(id) { it.state == DownloadState.COMPLETED }
+        assertArrayEquals(video + audio, File(saved, done.savedName!!).readBytes())
+        assertEquals(3, extracted.size)
+        assertEquals(1, requests.count { it.url.encodedPath == "/stream/video" }) // kept, not downloaded again
+        assertTrue(requests.all { it.headers["Range"] == "bytes=0-" })
+    }
+
+    @Test
+    fun aLinkThatIsAlwaysRefusedFailsInTheEnd() {
+        refusals.set(100)
+        val list = downloads()
+        val id = list.add("$base/watch?v=1", VideoChoice.P720)
+        assertTrue(list.waitFor(id) { it.state == DownloadState.FAILED }.error!!.contains("403"))
+        assertEquals(5, extracted.size)
     }
 
     @Test

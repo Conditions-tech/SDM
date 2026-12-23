@@ -60,4 +60,10 @@ class WhisperModelsTest {
             assertEquals(64, m.sha256.length)
         }
     }
+
+    @Test
+    fun theBanglaModelIsOfferedOnlyForBanglaSongs() {
+        assertEquals(WhisperModel.BANGLA, WhisperModel.forSong("bn").first())
+        for (language in listOf("auto", "hi", "ur", "en")) assertEquals(WhisperModel.GENERAL, WhisperModel.forSong(language))
+    }
 }

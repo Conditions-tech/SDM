@@ -4,4 +4,5 @@
 -keepclassmembers class * implements io.github.conditionstech.sdm.player.WhisperListener {
     public void onProgress(int);
     public boolean isCancelled();
+    public void onText(byte[]);
 }

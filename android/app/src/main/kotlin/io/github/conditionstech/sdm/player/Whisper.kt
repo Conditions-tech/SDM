@@ -4,6 +4,9 @@ package io.github.conditionstech.sdm.player
 interface WhisperListener {
     fun onProgress(percent: Int)
     fun isCancelled(): Boolean
+
+    /** Lines just heard, in [WhisperText.parse]'s form, while the rest is still being written. */
+    fun onText(lines: ByteArray) {}
 }
 
 /**
@@ -15,13 +18,22 @@ object WhisperNative {
         System.loadLibrary("sdm_whisper")
     }
 
-    /** A loaded model's handle, or 0 if the file isn't a model whisper.cpp can read. */
-    external fun load(modelPath: String): Long
+    /**
+     * A loaded model's handle, or 0 if the file isn't a model whisper.cpp can read. [wordTimes]:
+     * the model is a Whisper medium to be used with [words].
+     */
+    external fun load(modelPath: String, wordTimes: Boolean): Long
 
     external fun free(handle: Long)
 
+    /** The language sung or spoken ("bn"), or "" if unknown. */
+    external fun detect(handle: Long, samples: FloatArray, threads: Int): String
+
+    /** Up to 30 s as UTF-8 lines for [SungWords.parse], or null if it failed or was cancelled. */
+    external fun words(handle: Long, samples: FloatArray, threads: Int, language: String, listener: WhisperListener): ByteArray?
+
     /** UTF-8 lines for [WhisperText.parse], or null if it failed or was cancelled. */
-    external fun transcribe(handle: Long, samples: FloatArray, threads: Int, translate: Boolean, maxLineChars: Int, listener: WhisperListener): ByteArray?
+    external fun transcribe(handle: Long, samples: FloatArray, threads: Int, translate: Boolean, language: String, maxLineChars: Int, listener: WhisperListener): ByteArray?
 }
 
 /** whisper.cpp's answer read as subtitle cues. Plain Kotlin, tested on the PC. */
