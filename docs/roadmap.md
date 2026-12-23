@@ -22,7 +22,7 @@ and its tests have actually run and passed.
 | M14 | Android version: a native Kotlin app (APK) | Done (2026-11-23; SDM for Android 1.0.0 released) |
 | M15 | Media on Android: converter (MP4, M4A, MP3) and video pages (yt-dlp, off by default) | Done (2026-11-23; released in Android 1.0.0) |
 | M17 | Android: music and video players | Done (2026-11-24; SDM for Android 1.1.0) |
-| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done; released in Android 1.2.0 (ADR-0027); lyrics and YouTube fixes prepared as 1.3.0 |
+| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done; released in Android 1.2.0 (ADR-0027); lyrics and YouTube fixes released as 1.3.0 |
 
 ## M0: Environment inspection (done)
 
@@ -815,7 +815,7 @@ phone) to later and asked for the three steps below first (ADR-0026).
   (file tag, LRCLIB.net, .lrc, Whisper in the song's language), permanent delete for songs,
   videos and downloads, light and dark themes with a moving glow, a size/length/folder filter for Music and Videos, a calmer now-playing
   screen, "Joining video and sound…" at the end of video-page downloads, yt-dlp 2026.11.23.
-- Android 1.3.0 (prepared 2026-12-23 on `android/music-fixes`, not released yet), from the owner's
+- Android 1.3.0 (released 2026-12-23), from the owner's
   reports: the queue is remembered, a full-screen glow on the beat, and faster Whisper lyrics.
   Found on the phone and by measuring:
   - YouTube sends a stream asked for as a whole file at about 30 KB/s, but at full speed when asked
