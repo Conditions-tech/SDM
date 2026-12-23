@@ -74,6 +74,7 @@ cd android; .\gradlew.bat :engine:test :app:assembleDebug   # Android (M14): tes
 - `src/sdm/ui`: PySide6; the only package that imports Qt widgets. `controller.py` glues the
   history, the engine and the table model on the main thread; `engine_adapter.py` turns
   engine events into Qt signals (ADR-0009). Only the main thread touches `DownloadStore`.
+  `glow.py` is the moving background (ADR-0030); see-through rules must stay off dialogs.
 - `src/sdm/media`: ffmpeg (and yt-dlp, M12b) command lines and progress parsing; no Qt.
   The UI runs them with QProcess (ADR-0020). Tests use fakes in `tests/fakes`.
 - `android/` (M14, ADR-0023): the Android app in Kotlin. `engine` is plain Kotlin/JVM (never

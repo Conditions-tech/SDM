@@ -6,6 +6,20 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+### Added
+
+- **Moving colours (Windows):** large soft clouds of colour drift slowly behind the main
+  window, under see-through panels, in the light and dark looks, like SDM for Android. They
+  pause while the window is minimised, hidden or not in use. Settings > General > Moving
+  colours: Same as Windows (they stand still if Windows' animations are off), On, or Off.
+
+### Changed
+
+- The list redraws only the rows that move, 30 times a second instead of the whole list 60
+  times: showing one download took 33 % of a processor core, and now 3 % (13 % with the
+  moving colours).
+- Status colours and quiet grey text have more contrast.
+
 ## [android-1.2.0] - 2026-12-04
 
 SDM for Android 1.2.0 (M18d Whisper subtitles, lyrics, themes).

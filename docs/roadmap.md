@@ -769,6 +769,14 @@ whole phone's media after Android's permission. Steps (each to be approved befor
   CHANGELOG, README; every check run again (engine and app tests, lint, debug build) and the
   phone checked. Not done: reordering songs inside a playlist.
 
+## Moving colours on Windows (built, waiting for the owner's try-out)
+
+The owner's request (2026-12-23): the Android app's drifting colours in the Windows app. The
+owner approved a preview, then it was built (ADR-0030): `ui/glow.py`, see-through panels in
+`ui/theme.py`, a kept picture of the rows in `DownloadTable`, and Settings > General > Moving
+colours. The Windows app has no music player, so there is no beat to follow. Processor use
+before and after: docs/research/window-glow-cpu.md. Not released yet.
+
 ## M18: English subtitles on Android (in progress)
 
 The owner's goal: English subtitles for any film (English, Korean, Japanese...) without
