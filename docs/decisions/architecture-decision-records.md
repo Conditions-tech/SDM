@@ -875,3 +875,21 @@ deleted. A changed decision gets a new record that supersedes the old one.
   window) while SDM is the window in use, and to 0 % otherwise. The numbers are in
   docs/research/window-glow-cpu.md. Text contrast over the moving colours is checked by a
   test at WCAG AA (4.5:1). Pop-up windows keep the plain look.
+
+## ADR-0031: Downloads that need the browser's login go back to the browser
+
+- **Status:** Accepted (2026-12-25; the owner asked for the fix).
+- **Context:** The owner's admit card was saved as a "Completed" PDF that held the university
+  portal's login page. Capture cancels the browser's copy, but SDM never gets the browser's
+  cookies (ADR-0015), so sites that need a login answer with a web page.
+- **Decision:** `engine/webpage.py` compares the first bytes with what the name promised (PDF,
+  ZIP, video...; not text, .doc or .xls, which can really be HTML) and fails instead of saving a
+  page. If the page has a password field, or its address is a login page, the site's host name
+  is kept for 30 days (`core/login_sites.py`, in the settings table). SDM then answers captured
+  downloads from it with `use_browser`, and the extension gives them back to the browser, as it
+  already does when SDM is busy. "Download with SDM" in the right-click menu isn't affected.
+- **Rejected:** sending cookies to SDM (against ADR-0015 and PRIVACY.md); checking every
+  address first (slower, and it can use up one-time links).
+- **Consequences:** the first download from such a site fails, and the user clicks again. Public
+  files on a remembered site also go to the browser. A login page without a password field or a
+  login address is reported as a web page and not remembered.

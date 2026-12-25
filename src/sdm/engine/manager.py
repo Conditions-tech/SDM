@@ -23,7 +23,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 from sdm.core.downloads import BrowserContext, PartialDownload
-from sdm.core.errors import SDMError
+from sdm.core.errors import LoginPageError, SDMError
 from sdm.engine.http_download import download, is_own_part_file
 from sdm.engine.limiter import SpeedLimiter
 from sdm.engine.models import DownloadResult, DownloadSettings
@@ -79,6 +79,7 @@ class Failed:
     message: str  # fit to show the user
     partial: PartialDownload | None = None  # kept for a retry when the server can resume
     retryable: bool = False  # a temporary problem (network, timeout, 5xx): worth retrying (M6)
+    needs_login: bool = False  # the site sent its login page (ADR-0031)
 
 
 @dataclass(frozen=True)
@@ -315,7 +316,8 @@ class DownloadManager:
             partial = self._partials.get(download_id)
             kept = partial if partial is not None and partial.part_path.is_file() else None
             retryable = getattr(exc, "retryable", False)
-            self._emit(Failed(download_id, str(exc), kept, retryable))
+            needs_login = isinstance(exc, LoginPageError)
+            self._emit(Failed(download_id, str(exc), kept, retryable, needs_login))
         except Exception as exc:  # a bug: report it rather than lose the download silently
             log.exception("Download %d failed unexpectedly", download_id)
             self._emit(Failed(download_id, f"Unexpected error: {type(exc).__name__}."))

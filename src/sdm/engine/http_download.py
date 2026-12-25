@@ -36,7 +36,7 @@ from urllib.parse import urljoin, urlsplit
 import aiohttp
 
 from sdm.core.downloads import BrowserContext, PartialDownload
-from sdm.core.errors import DownloadError, InvalidURLError, SDMError
+from sdm.core.errors import DownloadError, InvalidURLError, SDMError, WebPageError
 from sdm.core.filenames import (
     filename_from_content_disposition,
     filename_from_url,
@@ -64,6 +64,7 @@ from sdm.engine.segmented import (
 )
 from sdm.engine.segmented import StartOver as _StartOver
 from sdm.engine.segmented import interrupted_message as _interrupted_message
+from sdm.engine.webpage import check_not_a_web_page
 
 log = logging.getLogger(__name__)
 MAX_HEADER_LINE = 64 * 1024  # bytes in one response header line
@@ -281,7 +282,7 @@ async def download(
 
 
 def _keep_partial(exc: BaseException, transfer: _Transfer, keep_partial: bool) -> bool:
-    if not keep_partial:
+    if not keep_partial or isinstance(exc, WebPageError):  # a page is no part of the file
         return False
     if isinstance(exc, asyncio.CancelledError):
         return True  # the manager deletes it afterwards unless this was a pause
@@ -383,6 +384,12 @@ async def _attempt(
                 total = transfer.total
                 if total is not None and received != total:
                     raise DownloadError(_interrupted_message(received, total), retryable=True)
+                check_not_a_web_page(
+                    transfer.part_path,
+                    names=(transfer.file_name, transfer.context.suggested_name),
+                    url=url,
+                    final_url=str(response.url),
+                )
                 final_path = await _finalize(transfer.part_path, directory, transfer.file_name)
                 # With chunked encoding aiohttp itself fails if the final chunk never arrives.
                 chunked = "chunked" in response.headers.get("Transfer-Encoding", "").lower()

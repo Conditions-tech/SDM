@@ -26,3 +26,11 @@ class DownloadError(SDMError):
         super().__init__(message)
         self.retryable = retryable
         self.retry_after = retry_after
+
+
+class WebPageError(DownloadError):
+    """A web page arrived although a file (PDF, ZIP...) was expected."""
+
+
+class LoginPageError(WebPageError):
+    """That page was the site's login form: only the signed-in browser gets the file."""

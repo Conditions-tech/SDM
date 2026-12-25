@@ -8,6 +8,10 @@ while SDM is in 0.x.
 
 ### Fixed
 
+- **A login page saved as your PDF** (the owner's admit card, 2026-12-23): when a site sends a
+  web page instead of a PDF, ZIP, video..., SDM says so and saves nothing. If it was a login
+  page, the browser downloads that site's files itself for the next 30 days, as it is signed
+  in; right-click > Download with SDM still uses SDM (ADR-0031).
 - **Stripe invoices and receipts** (the owner's report, 2026-12-25) failed with "interrupted
   by a network error": Stripe sends a security header longer than SDM accepted. The limit is
   now 64 KB a header, and an answer SDM really can't read says so instead of being retried.
