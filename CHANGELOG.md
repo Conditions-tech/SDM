@@ -6,6 +6,8 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+## [1.5.1] - 2026-12-25
+
 ### Fixed
 
 - **A login page saved as your PDF** (the owner's admit card, 2026-12-23): when a site sends a
