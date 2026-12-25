@@ -777,6 +777,13 @@ owner approved a preview, then it was built (ADR-0030): `ui/glow.py`, see-throug
 colours. The Windows app has no music player, so there is no beat to follow. Processor use
 before and after: docs/research/window-glow-cpu.md. The owner tried it and approved it.
 
+## 1.5.1: failed Stripe PDFs and saved login pages (2026-12-25)
+
+- [x] Response headers up to 64 KB (Stripe's invoice PDFs failed with "network error").
+- [x] A web page is never saved as a PDF, ZIP or video; sites that need a login are left to the
+  browser for 30 days (ADR-0031).
+- [ ] The owner checks a real Stripe invoice and the IIUC admit card.
+
 ## M18: English subtitles on Android (in progress)
 
 The owner's goal: English subtitles for any film (English, Korean, Japanese...) without

@@ -330,3 +330,20 @@ def test_cut_download_says_how_much_arrived(mock_server, fetch):
     mock_server.add("/cut", mock_server.truncated(DATA))  # sends 150,000 of 300,000 bytes
     with pytest.raises(DownloadError, match=r"interrupted after 146\.5 KB of 293\.0 KB"):
         fetch(mock_server.url("/cut"), settings=DownloadSettings(max_attempts=1))
+
+
+def test_a_very_long_response_header_is_fine(fetch, mock_server):
+    # Regression (the owner's report, 2026-12-25): Stripe's invoice PDFs failed with "network
+    # error". Their Content-Security-Policy is 8830 bytes; aiohttp refuses over 8190.
+    policy = {"Content-Security-Policy": "connect-src " + "x" * 8830}
+    mock_server.add("/start", mock_server.status(302, headers={**policy, "Location": "/pdf"}))
+    mock_server.add("/pdf", mock_server.file(b"%PDF-1.7 test", headers=policy))
+    assert fetch(mock_server.url("/start")).path.read_bytes() == b"%PDF-1.7 test"
+
+
+def test_an_endless_response_header_is_refused_once(fetch, mock_server):
+    # Still bounded, not retried, and not blamed on the network.
+    mock_server.add("/huge", mock_server.file(b"x", headers={"X-Long": "y" * 200_000}))
+    with pytest.raises(DownloadError, match="can't read"):
+        fetch(mock_server.url("/huge"))
+    assert mock_server.hits["/huge"] == 1

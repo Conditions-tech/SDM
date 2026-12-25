@@ -19,6 +19,18 @@ SDM for Android 1.3.1 (fixes from users' reports).
 - Convert is offered only for video and sound files, and says so when a file isn't one.
 - A download that starts just as another one finishes can no longer make Android close SDM.
 
+## [1.5.1] - 2026-12-25
+
+### Fixed
+
+- **A login page saved as your PDF** (the owner's admit card, 2026-12-23): when a site sends a
+  web page instead of a PDF, ZIP, video..., SDM says so and saves nothing. If it was a login
+  page, the browser downloads that site's files itself for the next 30 days, as it is signed
+  in; right-click > Download with SDM still uses SDM (ADR-0031).
+- **Stripe invoices and receipts** (the owner's report, 2026-12-25) failed with "interrupted
+  by a network error": Stripe sends a security header longer than SDM accepted. The limit is
+  now 64 KB a header, and an answer SDM really can't read says so instead of being retried.
+
 ## [1.5.0] - 2026-12-23
 
 ### Added

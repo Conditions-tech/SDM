@@ -24,6 +24,7 @@ from sdm.core.downloads import BrowserContext
 from sdm.core.errors import InvalidURLError, SDMError
 from sdm.core.urls import MAX_URL_LENGTH, validate_url
 
+USE_BROWSER = "use_browser"  # reply: this site needs the browser's login (ADR-0031)
 PROTOCOL_VERSION = 2  # the newest version; 1 is still accepted
 # Chrome allows up to 64 MiB towards a host; a link address needs far less. Anything bigger
 # is refused before its body is read.

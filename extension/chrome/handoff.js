@@ -102,6 +102,7 @@ const ERROR_TEXT = {
   busy: "Too many links are waiting in SDM; finish those first.",
   not_running: "SDM didn't start. Open SDM and try again.",
   failed: "SDM couldn't take the link.",
+  use_browser: "This site needs your browser's login.",
 };
 
 export const NOT_A_LINK_TEXT = "SDM only downloads http:// and https:// links.";

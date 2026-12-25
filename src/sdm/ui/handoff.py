@@ -1,10 +1,11 @@
 """Carries browser handoffs from the bridge's worker threads to the main thread (ADR-0014)."""
 
 import threading
+from collections.abc import Callable
 
 from PySide6.QtCore import QObject, Signal
 
-from sdm.bridge.protocol import DownloadRequest
+from sdm.bridge.protocol import USE_BROWSER, DownloadRequest
 
 
 class HandoffReceiver(QObject):
@@ -20,10 +21,16 @@ class HandoffReceiver(QObject):
 
     def __init__(self) -> None:
         super().__init__()
+        # Set before the bridge starts: is this address on a site that needs the browser's
+        # login (ADR-0031)? Must be safe to call from any thread.
+        self.needs_browser: Callable[[str], bool] = lambda url: False
         self._lock = threading.Lock()
         self._pending = 0
 
-    def offer(self, request: DownloadRequest) -> bool:
+    def offer(self, request: DownloadRequest) -> bool | str:
+        # Only captured downloads: a right-click on "Download with SDM" is the user's choice.
+        if request.source == "capture" and self.needs_browser(request.url):
+            return USE_BROWSER
         with self._lock:
             if self._pending >= self.MAX_PENDING:
                 return False

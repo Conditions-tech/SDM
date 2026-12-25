@@ -29,6 +29,7 @@ from sdm.bridge.pipe import (
     send_request,
 )
 from sdm.bridge.protocol import (
+    USE_BROWSER,
     DownloadRequest,
     ProtocolError,
     parse_request,
@@ -38,7 +39,7 @@ from sdm.bridge.protocol import (
 
 log = logging.getLogger("sdm.bridge.host")
 
-ERRORS = frozenset({"bad_origin", "bad_request", "busy", "not_running", "failed"})
+ERRORS = frozenset({"bad_origin", "bad_request", "busy", "not_running", "failed", USE_BROWSER})
 START_WAIT_SECONDS = 15.0  # how long to wait for a freshly started SDM to open the pipe
 _ORIGIN = re.compile(r"chrome-extension://[a-p]{32}/")
 FROM_BROWSER_FLAG = "--from-browser"  # tells a second SDM started by us to exit quietly

@@ -102,6 +102,7 @@ def main(argv: list[str] | None = None) -> int:
     else:  # put back what a reinstall removed (1.2.1)
         window.reconnect_browsers()
     receiver.received.connect(window.receive_handoff)
+    receiver.needs_browser = controller.login_sites.needs_browser
     window.handoff_closed.connect(receiver.done)
     if bridge is not None:
         bridge.start()  # before the notices below, so a waiting host isn't kept waiting

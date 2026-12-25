@@ -122,6 +122,7 @@ test("only the bare file name of Chrome's path is sent", () => {
 test("replies turn into short, generic messages", () => {
   assert.deepEqual(describeReply({ ok: true }), { ok: true, text: "Sent to SDM." });
   assert.equal(describeReply({ ok: false, error: "busy" }).ok, false);
+  assert.match(describeReply({ ok: false, error: "use_browser" }).text, /login/);
   assert.match(describeReply({ ok: false, error: "not_running" }).text, /didn't start/);
   assert.match(describeReply({ ok: false, error: "something-new" }).text, /couldn't take/);
   assert.match(describeReply(undefined).text, /couldn't take/);

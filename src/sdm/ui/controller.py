@@ -24,6 +24,7 @@ from sdm.core.checksums import CHECKING, MISMATCH, MISSING, VERIFIED, normalize_
 from sdm.core.downloads import BrowserContext, DownloadRecord, DownloadState
 from sdm.core.errors import SDMError
 from sdm.core.filenames import filename_from_url
+from sdm.core.login_sites import LoginSites
 from sdm.core.progress import TransferMeter
 from sdm.core.units import format_speed
 from sdm.core.urls import validate_url
@@ -58,6 +59,7 @@ SAVE_PROGRESS_EVERY = 1.0  # seconds between progress writes to the database, pe
 SUMMARY_EVERY = 1.0  # seconds between status-bar updates while downloading (total speed)
 PUMP_EVERY_MS = 30_000  # also check the queue twice a minute (schedule times, retry times)
 ENGINE_CAPACITY = 32  # the planner enforces the real limit; this is only a safety net
+LOGIN_SITES_KEY = "login_sites"
 
 PolicyFor = Callable[[DownloadRecord], NetworkPolicy]
 
@@ -118,6 +120,10 @@ class DownloadController(QObject):
         self._adapter.event_received.connect(self._on_event)
         self._base_settings = settings or DownloadSettings()
         self.preferences: Preferences = load_preferences(store)
+        self.login_sites = LoginSites(
+            store.get_setting(LOGIN_SITES_KEY),
+            lambda text: store.set_setting(LOGIN_SITES_KEY, text),
+        )
         self._manager = DownloadManager(
             self._adapter, max_concurrent=ENGINE_CAPACITY, settings=self._engine_settings()
         )
@@ -484,7 +490,12 @@ class DownloadController(QObject):
                 )
                 self.download_finished.emit(download_id)
                 self._verify(download_id)  # if a SHA-256 was given
-            case Failed(message=message, partial=partial, retryable=retryable):
+            case Failed(
+                message=message, partial=partial, retryable=retryable, needs_login=needs_login
+            ):
+                record = self.store.get(download_id)
+                if needs_login and record is not None:
+                    self.login_sites.remember(record.url)  # next time the browser takes it
                 self._dispatched.discard(download_id)
                 self._save_latest(download_id)
                 self._move(

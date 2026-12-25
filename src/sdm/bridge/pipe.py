@@ -135,7 +135,7 @@ class LocalPipeListener(PipeListener):
         )
 
 
-RequestHandler = Callable[[DownloadRequest], bool]
+RequestHandler = Callable[[DownloadRequest], bool | str]
 
 
 class BridgeListener:
@@ -209,7 +209,10 @@ class BridgeListener:
                 reply = {"ok": False, "error": "bad_request"}
             else:
                 accepted = self._on_request(request)
-                reply = {"ok": True} if accepted else {"ok": False, "error": "busy"}
+                if accepted is True:
+                    reply = {"ok": True}
+                else:  # False: busy; a text is the reason's code (USE_BROWSER)
+                    reply = {"ok": False, "error": accepted or "busy"}
             conn.send_bytes(encode_json(reply))
         except AuthenticationError:
             if not self._stopping.is_set():

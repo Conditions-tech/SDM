@@ -36,7 +36,7 @@ from urllib.parse import urljoin, urlsplit
 import aiohttp
 
 from sdm.core.downloads import BrowserContext, PartialDownload
-from sdm.core.errors import DownloadError, InvalidURLError, SDMError
+from sdm.core.errors import DownloadError, InvalidURLError, SDMError, WebPageError
 from sdm.core.filenames import (
     filename_from_content_disposition,
     filename_from_url,
@@ -64,8 +64,10 @@ from sdm.engine.segmented import (
 )
 from sdm.engine.segmented import StartOver as _StartOver
 from sdm.engine.segmented import interrupted_message as _interrupted_message
+from sdm.engine.webpage import check_not_a_web_page
 
 log = logging.getLogger(__name__)
+MAX_HEADER_LINE = 64 * 1024  # bytes in one response header line
 
 PART_SUFFIX = ".sdmpart"
 MAX_NAME_VARIANTS = 1000  # "name.ext" through "name (999).ext"
@@ -230,6 +232,10 @@ async def download(
         # "identity" asks for the file exactly as stored, so sizes match Content-Length.
         headers={"User-Agent": settings.user_agent, "Accept-Encoding": "identity"},
         auto_decompress=False,
+        # aiohttp refuses header lines over 8190 bytes; Stripe's invoice PDFs send a security
+        # header of 8830 (the owner's report, 2026-12-25). Still bounded: servers are untrusted.
+        max_line_size=MAX_HEADER_LINE,
+        max_field_size=MAX_HEADER_LINE,
         trust_env=False,  # ignore proxy environment variables: a proxy would bypass the policy
     )
     try:
@@ -276,7 +282,7 @@ async def download(
 
 
 def _keep_partial(exc: BaseException, transfer: _Transfer, keep_partial: bool) -> bool:
-    if not keep_partial:
+    if not keep_partial or isinstance(exc, WebPageError):  # a page is no part of the file
         return False
     if isinstance(exc, asyncio.CancelledError):
         return True  # the manager deletes it afterwards unless this was a pause
@@ -378,6 +384,12 @@ async def _attempt(
                 total = transfer.total
                 if total is not None and received != total:
                     raise DownloadError(_interrupted_message(received, total), retryable=True)
+                check_not_a_web_page(
+                    transfer.part_path,
+                    names=(transfer.file_name, transfer.context.suggested_name),
+                    url=url,
+                    final_url=str(response.url),
+                )
                 final_path = await _finalize(transfer.part_path, directory, transfer.file_name)
                 # With chunked encoding aiohttp itself fails if the final chunk never arrives.
                 chunked = "chunked" in response.headers.get("Transfer-Encoding", "").lower()
@@ -770,7 +782,12 @@ def _translate(exc: BaseException, host: str, directory: Path) -> SDMError:
     if isinstance(exc, aiohttp.InvalidURL):
         # e.g. "127.1 - is not a canonical IPv4 address": aiohttp refuses disguised IPs.
         return InvalidURLError(f"The address is not valid ({_printable(str(exc), 120)}).")
+    if isinstance(exc, aiohttp.ClientResponseError):
+        # The answer broke HTTP's rules or SDM's header limit: asking again won't change it.
+        return DownloadError(f"{host} sent an answer SDM can't read. Try it in your browser.")
     if isinstance(exc, aiohttp.ClientError | ConnectionError):
+        # Only the kind of error: its text can hold the address and its tokens.
+        log.warning("Network error: %s", type(exc).__name__)
         return DownloadError("The download was interrupted by a network error.", retryable=True)
     if isinstance(exc, OSError):
         return _file_error(exc, directory)
