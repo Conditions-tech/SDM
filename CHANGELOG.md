@@ -6,7 +6,7 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
-## [android-1.3.1] - unreleased
+## [android-1.3.1] - 2026-12-25
 
 SDM for Android 1.3.1 (fixes from users' reports).
 

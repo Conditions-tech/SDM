@@ -22,7 +22,7 @@ and its tests have actually run and passed.
 | M14 | Android version: a native Kotlin app (APK) | Done (2026-11-23; SDM for Android 1.0.0 released) |
 | M15 | Media on Android: converter (MP4, M4A, MP3) and video pages (yt-dlp, off by default) | Done (2026-11-23; released in Android 1.0.0) |
 | M17 | Android: music and video players | Done (2026-11-24; SDM for Android 1.1.0) |
-| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done; released in Android 1.2.0 (ADR-0027); lyrics and YouTube fixes released as 1.3.0 |
+| M18 | Android: English subtitles (in the file, from the page, from OpenSubtitles) | M18a-c done in 1.1.0; OpenSubtitles waits for the owner's key; M18d (Whisper) done; released in Android 1.2.0 (ADR-0027); lyrics and YouTube fixes released as 1.3.0; users' reports fixed in 1.3.1 |
 
 ## M0: Environment inspection (done)
 
@@ -833,7 +833,7 @@ phone) to later and asked for the three steps below first (ADR-0026).
     540 MB model with word timing (ADR-0029).
   - After a quick skip the player gave the new song's id with the old title, so lyrics were saved
     for the wrong song.
-- Android 1.3.1 (prepared 2026-12-23), from a user's screen recording of 1.3.0: "Delete file" closed
+- Android 1.3.1 (released 2026-12-25), from a user's screen recording of 1.3.0: "Delete file" closed
   SDM (`MediaStore.createDeleteRequest` refuses Downloads addresses; reproduced on the emulator), and a
   YouTube link was saved as `supported_browsers.html` because video pages were off. Checked on the
   Android 37 emulator: YouTube to MP4 and MP3, Convert, and deleting a video and a text file.
