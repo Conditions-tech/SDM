@@ -6,6 +6,12 @@ while SDM is in 0.x.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Stripe invoices and receipts** (the owner's report, 2026-12-25) failed with "interrupted
+  by a network error": Stripe sends a security header longer than SDM accepted. The limit is
+  now 64 KB a header, and an answer SDM really can't read says so instead of being retried.
+
 ## [1.5.0] - 2026-12-23
 
 ### Added

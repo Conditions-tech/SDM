@@ -66,6 +66,7 @@ from sdm.engine.segmented import StartOver as _StartOver
 from sdm.engine.segmented import interrupted_message as _interrupted_message
 
 log = logging.getLogger(__name__)
+MAX_HEADER_LINE = 64 * 1024  # bytes in one response header line
 
 PART_SUFFIX = ".sdmpart"
 MAX_NAME_VARIANTS = 1000  # "name.ext" through "name (999).ext"
@@ -230,6 +231,10 @@ async def download(
         # "identity" asks for the file exactly as stored, so sizes match Content-Length.
         headers={"User-Agent": settings.user_agent, "Accept-Encoding": "identity"},
         auto_decompress=False,
+        # aiohttp refuses header lines over 8190 bytes; Stripe's invoice PDFs send a security
+        # header of 8830 (the owner's report, 2026-12-25). Still bounded: servers are untrusted.
+        max_line_size=MAX_HEADER_LINE,
+        max_field_size=MAX_HEADER_LINE,
         trust_env=False,  # ignore proxy environment variables: a proxy would bypass the policy
     )
     try:
@@ -770,7 +775,12 @@ def _translate(exc: BaseException, host: str, directory: Path) -> SDMError:
     if isinstance(exc, aiohttp.InvalidURL):
         # e.g. "127.1 - is not a canonical IPv4 address": aiohttp refuses disguised IPs.
         return InvalidURLError(f"The address is not valid ({_printable(str(exc), 120)}).")
+    if isinstance(exc, aiohttp.ClientResponseError):
+        # The answer broke HTTP's rules or SDM's header limit: asking again won't change it.
+        return DownloadError(f"{host} sent an answer SDM can't read. Try it in your browser.")
     if isinstance(exc, aiohttp.ClientError | ConnectionError):
+        # Only the kind of error: its text can hold the address and its tokens.
+        log.warning("Network error: %s", type(exc).__name__)
         return DownloadError("The download was interrupted by a network error.", retryable=True)
     if isinstance(exc, OSError):
         return _file_error(exc, directory)
